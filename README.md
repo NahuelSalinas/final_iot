@@ -17,23 +17,33 @@ Proyecto final de la materia **Internet de las Cosas (IoT)**.
 
 ## 1. Idea en una línea
 
-Juego web de un solo jugador, inspirado en *Papers, Please*, donde la PC muestra la oficina y el **celular del jugador, vinculado con un QR y sin instalar nada, funciona como control por movimiento** (giroscopio y acelerómetro, al estilo Wii). Dos NPCs con LLM conversan entre sí en el mostrador: uno tiene el dato que necesitás y el otro tiene que pedirlo. El jugador no controla la charla; la **influye**.
+Juego web de un solo jugador, inspirado en *Papers, Please*, donde la PC muestra la oficina y el **celular del jugador, vinculado con un QR y sin instalar nada, funciona como control por movimiento** (giroscopio y acelerómetro, al estilo Wii). Dos personajes conversan en el mostrador: uno tiene el dato que necesitás y el otro tiene que pedirlo. El jugador no controla la charla; la **influye**.
 
 ## 2. Historia
 
-### Premisa
+### Premisa (historia por defecto: *El kiosco de Nelly*)
 
 Heredaste el **kiosco de tu abuela Nelly**, en el barrio desde hace 40 años. Para escriturarlo a tu nombre necesitás el **Certificado de Libre Deuda**, y el plazo vence **mañana a las 13:00**. Si no llega a tiempo, el local pasa a remate municipal.
 
 Vas a la Municipalidad de *Villa Expediente*. Hay una sola ventanilla abierta, la **Mesa de Entradas**, y nadie te va a explicar nada.
 
-### Personajes
+### Personajes (Nelly)
 
 | Personaje | Rol | Personalidad |
 |---|---|---|
 | **Gerardo**, el Funcionario | Tiene todos los datos del trámite | Desganado, monosilábico, siempre "a punto de irse". Se ablanda con el mate y las buenas formas. Detesta las preguntas vagas. |
 | **Tomás**, el Pasante | Debe pedirle los datos a Gerardo en tu nombre | Bien intencionado pero colgado. Confunde formularios, repite preguntas, se distrae. Es quien termina escribiendo en la planilla. |
-| **Vos** | Ciudadano en la fila | Mudo. Solo actuás con gestos del celular y, si se habilita, con susurros por micrófono. |
+| **Vos** | Ciudadano en la fila | Mudo. Solo actuás con gestos del celular. |
+
+### Historias disponibles
+
+Las historias son intercambiables: cada una trae sus personajes, textos, arte y finales, y se elige en **Menú → Ajustes → HISTORIA** (o con `?escenario=<id>`). La mecánica es la misma en las tres.
+
+| Id | Historia | Sabio y pasante | Recurso | Para quién |
+|---|---|---|---|---|
+| `nelly` | **El kiosco de Nelly** | Gerardo y Tomás | Mate | Historia principal, con el giro de la ventanilla 5 |
+| `casaviva` | **Soporte CasaViva** | Rubén (técnico nivel 2) y Hogarín (asistente de voz que transcribe mal) | Energizante | Temática IoT: tu casa inteligente te dejó afuera |
+| `veterinaria` | **Veterinaria La Pulga** | Dra. Rufina y Lalo (voluntario de 15 años) | Croquetas para Michi | Pensada para chicos: frases simples y finales amables |
 
 ### Ranking, base de datos y avisos
 
@@ -45,13 +55,13 @@ Puesta en marcha (una sola vez):
 
 1. Crear un proyecto en Neon y correr `db/schema.sql` en su SQL Editor.
 2. Poner `DATABASE_URL` en `.env.local` (y como variable de entorno en Vercel).
-3. En Make: escenario con módulo **Webhooks → Custom webhook** y un módulo **Telegram Bot → Send a Text Message or a Reply**. Poner la URL del webhook en `MAKE_WEBHOOK_URL`. El payload trae `iniciales`, `puntaje`, `posicion`, `final`, `tramos`, `segundos` y `esRecord` (un *router* puede mandar un mensaje distinto si `esRecord` es true).
+3. En Make: escenario con módulo **Webhooks → Custom webhook** y un módulo **Telegram Bot → Send a Text Message or a Reply**. Poner la URL del webhook en `MAKE_WEBHOOK_URL`. El payload trae `iniciales`, `puntaje`, `posicion`, `final`, `tramos`, `segundos`, `esRecord` (un *router* puede mandar un mensaje distinto si `esRecord` es true) y `escenario` (el id de la historia).
 
 Puntaje: 1000 por ventanilla, +10 por punto de relación, +150 por rechazo acertado, +2 por segundo sobrante al ganar, bonus por final (Escritura firmada +2000, Por el pelo +500), y resta por sellos mal (−100), rechazos de más (−75), mates derramados (−50) y papelitos (−30).
 
 ### Estructura: 5 ventanillas = 5 "tramos" del trámite
 
-Cada tramo es un caso corto (2 a 4 minutos) con un **dato secreto distinto** que Gerardo conoce y Tomás debe anotar:
+Cada tramo es un caso corto (2 a 4 minutos) con un **dato secreto distinto** que el sabio conoce y el pasante debe anotar. En Nelly:
 
 1. **Formulario correcto** (el número y la letra).
 2. **Oficina y piso** donde se firma.
@@ -61,9 +71,9 @@ Cada tramo es un caso corto (2 a 4 minutos) con un **dato secreto distinto** que
 
 ### Giro narrativo
 
-En el tramo 5 se revela que Gerardo **tomaba mate con tu abuela Nelly** todas las tardes frente al kiosco, y que su desgano es en parte porque la extraña. Si lo tratás bien durante los tramos anteriores (mate bien servido, no interrumpirlo de más), él mismo te da el dato y un favor extra. Si lo irritaste, hay que ganárselo de otra forma.
+En el tramo 5 de Nelly se revela que Gerardo **tomaba mate con tu abuela Nelly** todas las tardes frente al kiosco, y que su desgano es en parte porque la extraña. Si lo tratás bien durante los tramos anteriores (mate bien servido, no interrumpirlo de más), él mismo te da el dato y un favor extra. Si lo irritaste, hay que ganárselo de otra forma.
 
-### Finales
+### Finales (Nelly)
 
 | Final | Condición |
 |---|---|
@@ -72,7 +82,7 @@ En el tramo 5 se revela que Gerardo **tomaba mate con tu abuela Nelly** todas la
 | **Vuelva mañana** | La paciencia de Gerardo llega a 0 en cualquier ventanilla. |
 | **Se acabó la hora** | El reloj marca las 13:00. |
 
-El tono es **humor cotidiano rioplatense** (mate, "vuelva mañana", "falta un sello"), con exageración leve.
+Las otras dos historias tienen cuatro finales propios con la misma lógica. El tono es **humor cotidiano rioplatense** (mate, "vuelva mañana", "falta un sello"), con exageración leve. Veterinaria es amable a propósito: nadie "pierde" de forma triste.
 
 ---
 
@@ -80,36 +90,58 @@ El tono es **humor cotidiano rioplatense** (mate, "vuelva mañana", "falta un se
 
 ### Flujo
 
-1. Abrís el juego en la PC. Aparece un **QR** con el código de sala.
-2. Escaneás el QR con el celular (misma red WiFi), tocás **Conectar** y aceptás los permisos de movimiento.
-3. **Historia** (3 tarjetas) y **capacitación**: el juego te enseña cada gesto y no avanza hasta que lo hacés. Si un gesto no sale, hay un botón en el celular y una tecla en la PC.
-4. Cinco ventanillas. En cada una, Tomás le pregunta cosas a Gerardo. Cuando Gerardo dice el dato (la línea queda marcada con ★), Tomás lo anota en la **planilla**.
-5. **Vos decidís**: si lo anotado coincide con lo que dijo Gerardo, **sellás**; si no, **rechazás**. Tomás se equivoca a propósito algunas veces, y esa es la mecánica central.
+1. Abrís el juego en la PC. La **pantalla de título** queda viva (oficina de fondo, reloj, QR con el código de sala y el top 5) mientras nadie juega.
+2. Escaneás el QR con el celular (misma red WiFi), tocás **Conectar** y aceptás los permisos de movimiento. Al conectar, la PC pasa al **menú**: **JUGAR · CÓMO SE JUEGA · AJUSTES · RANKING**. Se recorre inclinando el celular (sellar elige, rechazar vuelve) o con teclado.
+3. **Historia** (3 tarjetas) y **capacitación**: solo en el primer JUGAR de la sesión. El juego te enseña cada gesto y no avanza hasta que lo hacés. Si un gesto no sale, hay un botón en el celular y una tecla en la PC.
+4. Cinco ventanillas. En cada una, el pasante le pregunta cosas al sabio. Cuando el sabio dice el dato (la línea queda marcada con ★), el pasante lo anota en la **planilla**.
+5. **Vos decidís**: si lo anotado coincide con lo que dijo el sabio, **sellás**; si no, **rechazás**. El pasante se equivoca a propósito algunas veces, y esa es la mecánica central.
+6. Al terminar: iniciales, tabla de posiciones y **SELLAR otra vez · RECHAZAR menú**.
 
 ### Acciones
 
 | Acción | Gesto | Botón del celular | Tecla | Efecto |
 |---|---|---|---|---|
-| **Servir mate** | Inclinar entre 15° y 35° durante 1 s | SERVIR MATE | M | +12 paciencia, Gerardo más blando 25 s, +relación. Gasta una cebada. Pasarte de 35° lo derrama (−5 paciencia, −relación, se pierde la cebada). |
-| **Papelito** | Empujón hacia adelante | PAPELITO | F | Pista para Tomás: +25 de atención. Cuesta 3 de paciencia. Cantidad limitada por ventanilla. |
-| **Sellar** | Golpe seco hacia abajo | SELLAR | T / Espacio | Aprueba la planilla. Si el dato es correcto, pasás de ventanilla; si no, −15 paciencia y −relación. |
-| **Rechazar** | Sacudir de lado a lado | RECHAZAR | R | Devuelve la planilla. Bien hecho si estaba mal anotada (+relación, Tomás reintenta). Si estaba bien: −10 paciencia y −relación. |
+| **Servir recurso** (mate, energizante o croquetas) | Inclinar entre 15° y 35° durante 1 s | SERVIR MATE (o el de la historia) | M | +12 paciencia, el sabio más blando 25 s, +relación. Gasta una cebada. Pasarte de 35° lo derrama (−5 paciencia, −relación, se pierde la cebada). |
+| **Papelito** | Empujón hacia adelante | PAPELITO | F | Pista para el pasante: +25 de atención. Cuesta 3 de paciencia. Cantidad limitada por ventanilla. |
+| **Sellar** | Golpe seco hacia abajo | SELLAR | T / Espacio / Enter | Aprueba la planilla. Si el dato es correcto, pasás de ventanilla; si no, −15 paciencia y −relación. |
+| **Rechazar** | Sacudir de lado a lado | RECHAZAR | R | Devuelve la planilla. Bien hecho si estaba mal anotada (+relación, el pasante reintenta). Si estaba bien: −10 paciencia y −relación. |
+| **Pausa** | (no hay gesto) | PAUSA | P / Esc | Pausa o sigue la partida. Ver abajo. |
+
+### Modo chicos
+
+**Ajustes → MODO CHICOS** (o `?chicos=1` para una visita). Pensado para los chicos que todavía no leen bien:
+
+- Texto ×1,3 en el diálogo, la barra de consejo y la planilla. En la planilla, íconos grandes **🟢 ✔ SELLAR** y **🔴 ✘ RECHAZAR** además del color.
+- La paciencia baja más despacio (×0,6), +2 cebadas y +1 papelito por ventanilla, y las penalidades valen la mitad.
+- Las voces quedan prendidas (V y el ajuste no las apagan), y el narrador lee la historia, la capacitación y la barra de consejo.
+- Veterinaria tiene frases de 12 palabras o menos.
+
+### Pausa y celular desconectado
+
+- **Pausa:** P o Esc en la PC, o el botón **PAUSA** del celular. Opciones SEGUIR / MENÚ. Mientras está en pausa no corren el reloj, la paciencia, los turnos ni los avisos, y la voz se corta (la línea cortada se repite al seguir).
+- **Latido:** el celular manda un ping cada 1 s y la PC contesta. Si la PC no oye al celular (ni sensores ni ping) por 3 s, pausa sola. Si el celular no oye a la PC por 5 s, vuelve a entrar solo a la misma sala, sin recargar.
+- **Corte en la partida:** aparece "CELULAR DESCONECTADO" con el código y el QR para volver a entrar, o SEGUIR CON TECLADO / MENÚ. Al volver, cuenta 3 s, recalibra y sigue.
+- **Importante:** la reconexión necesita **internet**, porque la señalización de PeerJS está en la nube. La red local sola no alcanza para volver a entrar.
 
 ### Ritmo de lectura
 
-El texto se escribe en pantalla a unos 34 caracteres por segundo y, al terminar, la conversación espera una pausa proporcional al largo de la línea (mínimo 2 s) antes de que hable el otro. Mientras se lee, la paciencia de Gerardo baja a la mitad de velocidad, para no castigar al jugador por leer. Los avisos duran más cuanto más largos son.
+El texto se escribe en pantalla a unos 34 caracteres por segundo y, al terminar, la conversación espera una pausa proporcional al largo de la línea (mínimo 2 s) antes de que hable el otro. Con voz, el turno siguiente espera a que termine la voz y la pausa de lectura. Mientras se lee, la paciencia baja a la mitad de velocidad, para no castigar al jugador por leer.
+
+### Voces
+
+Las voces son las del navegador (Web Speech API), sin servicios externos. Cada personaje tiene su perfil (sabio grave y lento, pasante agudo y rápido, narrador neutro). **Para la demo, usar Edge**: trae voces argentinas gratis. Sin voces en español el juego sigue igual, sin leer en voz alta. El celular nunca habla.
 
 ### Qué se ve en pantalla
 
-- **Panel superior:** paciencia de Gerardo, atención de Tomás, cebadas y papelitos que quedan, y el **reloj**: arranca 11:00 y la Municipalidad cierra a las 13:00.
+- **Panel superior:** paciencia del sabio, atención del pasante, cebadas y papelitos que quedan, y el **reloj**: arranca 11:00 y la Municipalidad cierra a las 13:00.
 - **Cuadro de diálogo:** las últimas líneas de la charla, con colores por personaje y el **objetivo** de la ventanilla arriba. Nada desaparece de golpe.
-- **Barra de consejo:** una línea que dice qué conviene hacer ahora (servir mate, tirar un papelito, decidir sobre la planilla).
-- **Planilla:** cuando Tomás anota algo aparece una tarjeta al centro con lo anotado y las dos opciones.
-- **Celular:** muestra la misma instrucción en grande, confirma cada gesto y vibra (en Android).
+- **Barra de consejo:** una línea que dice qué conviene hacer ahora.
+- **Planilla:** cuando el pasante anota algo aparece una tarjeta al centro con lo anotado y las dos opciones.
+- **Celular:** muestra la misma instrucción en grande, confirma cada gesto con un destello de pantalla (y vibra donde el sistema lo permite, en Android) y tiene los botones de respaldo.
 
 ### Dificultad creciente de verdad
 
-| Ventanilla | Decaimiento de paciencia | Prob. de que Tomás anote mal | Papelitos | Cebadas |
+| Ventanilla | Decaimiento de paciencia | Prob. de que el pasante anote mal | Papelitos | Cebadas |
 |---|---|---|---|---|
 | 1 · Formulario | 0,4 /s | 100 % (se usa para enseñar) | 3 | 3 |
 | 2 · Oficina y piso | 0,5 /s | 60 % | 2 | 3 |
@@ -117,33 +149,57 @@ El texto se escribe en pantalla a unos 34 caracteres por segundo y, al terminar,
 | 4 · Horario | 0,7 /s | 75 % | 3 | 3 |
 | 5 · Expediente madre | 0,8 /s | 80 % | 3 | 3 |
 
-Además, Gerardo exige más ánimo para hablar en cada ventanilla, y en la última **solo colabora de verdad si la relación con él es buena** (≥ 50). El reloj es global: 13 minutos reales (780 s) equivalen a las 2 horas de la oficina.
+Además, el sabio exige más ánimo para hablar en cada ventanilla, y en la última **solo colabora de verdad si la relación con él es buena** (≥ 50). El reloj es global: 13 minutos reales (780 s) equivalen a las 2 horas de la oficina. Veterinaria es más fácil a propósito (menos desgaste, menos errores).
 
-## 4. Diseño de los LLMs
+### Teclado y parámetros
 
-### Principio
+**Teclas en la PC:**
 
-**El LLM pone las palabras. El motor de juego pone las reglas.** Los dos personajes son agentes separados con prompts independientes porque la **información asimétrica es la jugabilidad**: Tomás de verdad no sabe el dato.
+| Tecla | Qué hace |
+|---|---|
+| T / Espacio / Enter | Sellar (y elegir en menús y pausa) |
+| R | Rechazar (y volver en menús) |
+| F | Papelito |
+| M | Servir el recurso |
+| ← / → | Inclinar sin celular; mover en menús y pausa |
+| P / Esc | Pausa (en la historia, Esc vuelve al menú) |
+| V | Voces sí / no |
+| S | Efectos de sonido sí / no |
 
-### Cada turno devuelve
+**Parámetros de URL** (se pueden combinar; los que dicen "esta visita" no se guardan):
 
-```
-<texto del personaje, en streaming>
-[[animo:-5|revela:false]]
-```
+| Parámetro | Efecto |
+|---|---|
+| `?llm=1` | Diálogos con el LLM (Groq, vía `/api/dialogue`) en vez del guion escrito. Solo vale para Nelly. Si `/api` no responde, vuelve al guion y avisa. |
+| `?voz=0` | Sin voces (esta visita). |
+| `?sonido=0` | Sin efectos de sonido (esta visita). |
+| `?escenario=nelly` / `casaviva` / `veterinaria` | Elige la historia (esta visita). Un id desconocido se ignora. |
+| `?chicos=1` | Activa el modo chicos (esta visita). |
+| `?skip` | Saltea la historia y la capacitación de la primera partida. |
+| `?debug` | En la PC, la consola muestra las voces elegidas y los eventos de voz. En el celular (`controller.html?debug`), muestra la inclinación en pantalla. |
 
-El texto va primero para poder mostrarlo mientras se genera. El bloque final de metadatos lo lee el motor y decide los cambios de estado.
+Los ajustes que se cambian en el menú (voces, sonido, historia, modo chicos) se guardan en el navegador.
 
-### Reglas verificadas por código, no por el modelo
+---
 
-- El dato secreto vive solo en el prompt de Gerardo y en el estado del servidor.
-- Gerardo "revela" solo si se cumplen condiciones del caso (pregunta precisa, ánimo mínimo, mate reciente).
-- El éxito se comprueba comparando lo que Tomás **escribe en la planilla** contra el dato real, con una comparación normalizada y sin pedirle al modelo que juzgue.
-- Los efectos de los gestos sobre el ánimo se calculan localmente, sin pasar por el LLM.
+## 4. Diálogos: escritos por defecto, LLM opcional
 
-### Modelo
+### Por qué no un LLM como modo principal
 
-**Groq** (inferencia muy rápida, con plan gratuito), llamado desde una función serverless para no exponer la API key. Por defecto `openai/gpt-oss-120b` (~500 tok/s); con `GROQ_MODEL=openai/gpt-oss-20b` (~1000 tok/s) la respuesta llega al doble de rápido a costa de algo de calidad en el humor. Se usa `reasoning_effort: low` y sin devolver el razonamiento, para bajar la latencia. Respuestas cortas (1 a 2 frases).
+Al principio los personajes hablaban con un LLM (Groq). Funcionaba, pero **alucinaba** (inventaba datos y formularios), **perdía el hilo** entre turnos, y dependía de internet y del WiFi del aula. Para una demo en vivo eso es un riesgo inaceptable. Por eso el modo principal son **diálogos escritos**: el motor (`src/host/guion.ts`) elige la frase según el estado del juego (paciencia, relación, si hubo mate reciente, qué anotó el pasante), con bolsas barajadas para no repetir una frase hasta agotarla.
+
+El LLM queda como opción: con `?llm=1` las respuestas salen de `/api/dialogue`, con el dato validado por código y no por el modelo. Si el servicio cae, el juego vuelve al guion y avisa en pantalla.
+
+### Qué decide el motor (no el texto)
+
+- El dato secreto vive en el guion y en el estado del juego.
+- El sabio "revela" solo si se cumplen condiciones del tramo (pregunta precisa, ánimo mínimo, mate reciente).
+- El éxito se comprueba comparando lo que el pasante **escribe en la planilla** contra el dato real, con una comparación normalizada.
+- Los efectos de los gestos sobre el ánimo se calculan localmente, sin pasar por ningún modelo.
+
+### Modo LLM (opcional, `?llm=1`)
+
+Cada turno devuelve el texto del personaje y un bloque de control (`[[animo:-5|revela:false]]`) que el motor lee para cambiar el estado. Modelo: **Groq** (`openai/gpt-oss-120b` por defecto; `GROQ_MODEL` para cambiarlo), desde una función serverless para no exponer la API key. Respuestas cortas (1 a 2 frases).
 
 ---
 
@@ -154,31 +210,31 @@ El texto va primero para poder mostrarlo mientras se genera. El bloque final de 
 │  Celular     │ ─────────────────────▶ │     PC       │
 │  (control)   │   orientación @ 60 Hz  │   (juego)    │
 └──────────────┘                        └──────┬───────┘
-        ▲                                      │ HTTPS (streaming)
+        ▲                                      │ HTTPS
         │ QR con código de sala                ▼
         │                              ┌──────────────┐
-   señalización                        │ Función LLM  │
-   (PeerJS / Supabase)                 │  (Vercel)    │
+   señalización                        │ Funciones    │──▶ Neon (ranking)
+   (PeerJS, en la nube)                │  (api/)      │──▶ Make ──▶ Telegram
                                        └──────────────┘
 ```
 
-### Stack propuesto
+### Stack
 
 | Capa | Tecnología |
 |---|---|
-| Juego (PC) | Vite + TypeScript + Phaser (o PixiJS) |
-| Control (celular) | Página web liviana, JS plano, `DeviceOrientationEvent` / `DeviceMotionEvent` |
+| Juego (PC) | Vite + TypeScript + Phaser |
+| Control (celular) | Página web liviana (`controller.html`), JS plano, `DeviceOrientationEvent` / `DeviceMotionEvent` |
 | Conexión | **WebRTC DataChannel** (PeerJS para la señalización) |
-| Respaldo de conexión | Supabase Realtime (WebSocket) si WebRTC falla |
-| LLM | Groq (`openai/gpt-oss-120b`, API compatible con OpenAI) vía función serverless en Vercel, con `fetch` y sin SDK |
-| Hosting | Vercel (HTTPS incluido, requisito de los sensores en iOS) |
-| Audio | Web Audio API, efectos propios y música libre |
+| Diálogos | Guion escrito (motor propio); LLM opcional con Groq |
+| Ranking | Neon (Postgres) vía funciones `api/` |
+| Avisos | Make (webhook) → Telegram |
+| Audio | Web Audio API (efectos sintetizados) y Web Speech API (voces del navegador) |
 
 ---
 
 ## 6. Prioridad: baja latencia
 
-La latencia se trata como requisito de diseño. Se separan **dos tipos de interacción**, con presupuestos distintos.
+La latencia se trata como requisito de diseño. Se separan **dos tipos de interacción**, con presupuestos distintos. **Son objetivos de diseño:** las mediciones reales de cada tramo están en la sección de ensayos de `docs/DEMO.md`.
 
 ### Presupuesto
 
@@ -186,18 +242,16 @@ La latencia se trata como requisito de diseño. Se separan **dos tipos de intera
 |---|---|---|
 | Gesto → reacción visual | **< 50 ms** | Datos por WebRTC peer-to-peer, sin pasar por servidor. El efecto (derramar, sellar) se calcula **localmente** en la PC. |
 | Orientación continua | 60 Hz | Canal **no ordenado** (`ordered: false`): un paquete perdido no frena a los siguientes, y en la PC se descarta lo que llega más viejo que lo ya visto. PeerJS no permite fijar `maxRetransmits`, así que los reintentos del canal siguen activos. |
-| Pregunta → primera palabra del LLM | **< 800 ms** | Streaming, modelo chico, prompt corto, `max_tokens` bajo. |
-| Cambio de estado por gestos | instantáneo | No depende del LLM. |
+| Gesto → confirmación en el celular | Inmediata | El celular destella la pantalla al llegar cada confirmación, sin depender de la vibración (iOS no vibra). |
+| Corte de red | Pausa en ~3 s | Latido de 1 s entre celular y PC (ver "Pausa y celular desconectado"). |
 
 ### Tácticas
 
-1. **Los gestos nunca esperan al LLM.** El mate, la tos y el sello afectan al ánimo al instante. El LLM solo recibe el nuevo estado como contexto para el siguiente turno.
-2. **Streaming con máquina de escribir.** El texto aparece apenas llega el primer token.
-3. **Conversación prefabricada de arranque.** La apertura de cada tramo está escrita a mano y se muestra mientras el modelo genera el resto.
-4. **Prellenado anticipado.** Mientras Gerardo habla, se dispara por adelantado la respuesta probable de Tomás.
-5. **Animaciones de espera con sentido.** Gerardo suspirando, Tomás rascándose la cabeza: la espera forma parte de la comedia.
-6. **Cuota de datos mínima.** El celular manda un cuaternión compacto, no objetos grandes.
-7. **Cacheo de casos.** Los 5 tramos tienen datos y condiciones definidos de antemano. El LLM improvisa los diálogos, no los casos, y así los prompts son cortos.
+1. **Los gestos nunca esperan al diálogo.** El mate, el sello y el rechazo afectan al estado al instante; el texto llega después.
+2. **Texto con máquina de escribir.** El texto aparece apenas está listo, sincronizado con la voz cuando hay voz.
+3. **Latencia simulada de diálogo** de 300 a 750 ms, para que el personaje "piense" sin trabar la escena.
+4. **Cuota de datos mínima.** El celular manda un paquete compacto de orientación, no objetos grandes.
+5. **Conexión que se recupera sola.** Si el celular se corta, la PC pausa y el celular vuelve a entrar a la misma sala.
 
 ---
 
@@ -207,90 +261,44 @@ La latencia se trata como requisito de diseño. Se separan **dos tipos de intera
 |---|---|
 | iOS exige HTTPS y un toque para dar permiso a los sensores | Botón "Conectar" explícito. Desarrollo con túnel HTTPS. Producción en Vercel. |
 | El celular se bloquea y se cortan los sensores | Wake Lock API activa durante la partida. |
-| El giroscopio deriva | Paso de calibración al inicio y botón "recentrar" en el celular. |
-| La WiFi del lugar de la demo bloquea el P2P | Conexión de respaldo por WebSocket y, de ser necesario, servidor TURN. Probar en la red de la demo **antes** de presentar. |
-| Respuestas inconsistentes del LLM | Salida con formato fijo, validación, y reintento o frase de respaldo si el formato falla. |
-| Costo y límites de la API | Respuestas cortas, modelo chico, tope de turnos por tramo. |
-| Gerardo revela el dato "por error" | El dato solo está en el contexto de Gerardo y se valida por código. Pruebas de prompt específicas. |
-| Android y iOS se comportan distinto | Probar en al menos un dispositivo de cada sistema desde la semana 1. |
+| El giroscopio deriva | Calibración al conectar y al volver de un corte, y botón "recentrar" en el celular. |
+| La WiFi del lugar de la demo bloquea el P2P | Probar en la red de la demo **antes** de presentar. La reconexión necesita internet (PeerJS en la nube). |
+| Un LLM que inventa datos | El modo principal es el guion escrito. El LLM es opcional y el dato se valida por código. |
+| Sin voces en el navegador | El juego sigue sin voz, con todo el texto en pantalla. |
+| Android y iOS se comportan distinto | Confirmación visual (destello) además de la vibración. Probar en al menos un dispositivo de cada sistema. |
 
 ---
 
-## 8. Plan de trabajo (3 semanas, 4 integrantes)
-
-Hay tiempo de sobra, así que el plan deja margen para pulir en la última semana. Las áreas son **a definir** entre el grupo.
-
-### Áreas
-
-| Área | Responsabilidad |
-|---|---|
-| **A. Control y conexión** | Página del celular, sensores, calibración, WebRTC, QR, respaldo por WebSocket. |
-| **B. Motor de juego** | Escena de la oficina, estados, barras, gestos → efectos, lógica de tramos. |
-| **C. LLM y backend** | Función serverless, prompts de Gerardo y Tomás, streaming, validación, casos. |
-| **D. Narrativa, arte y audio** | Guion, diálogos de respaldo, arte, sonido, pruebas de juego. |
-
-### Cronograma
-
-**Semana 1: la base funciona**
-- QR → celular conectado → la orientación mueve un objeto en la PC. *(A)*
-- Escena estática de la oficina con Gerardo y Tomás. *(B)*
-- Primera llamada al LLM con streaming y un caso de prueba. *(C)*
-- Guion cerrado de los 5 tramos y la historia. *(D)*
-- **Hito:** se puede mover algo con el celular y se puede hablar con un NPC.
-
-**Semana 2: el juego existe**
-- Los 6 gestos con detección fiable. *(A)*
-- Barras de paciencia y claridad, reloj, condiciones de victoria y derrota. *(B)*
-- Los dos agentes dialogando, el dato secreto y la validación por código. *(C)*
-- Arte final de los personajes y la oficina, sonidos. *(D)*
-- **Hito:** un tramo completo se puede jugar de principio a fin.
-
-**Semana 3: pulido y entrega**
-- Latencia: medición y ajustes. Compatibilidad iOS y Android. *(A + C)*
-- Los 5 tramos, el giro narrativo y los finales. *(B + D)*
-- Pruebas con gente que no conoce el juego, ajuste de dificultad. *(todos)*
-- Prueba en la red real de la presentación. Video de respaldo de la demo. *(todos)*
-- **Hito:** versión final desplegada y probada.
-
-### Alcance
-
-| Imprescindible | Deseable | Si sobra tiempo |
-|---|---|---|
-| QR + sensores + conexión estable | Susurro por micrófono | Final secreto |
-| 3 tramos completos | 5 tramos y el giro narrativo | Segunda ambientación |
-| Dos LLMs con dato secreto validado | Música y arte final | Ranking local |
-| Gestos: mate, tos, sello | Papelito y apuntado | Modo accesibilidad |
-
----
-
-## 9. Conexión con la materia (IoT)
+## 8. Conexión con la materia (IoT)
 
 - El **celular es un dispositivo IoT**: sensores de movimiento transmitiendo en tiempo real.
-- Protocolos y transporte: **WebRTC DataChannel** con modos fiable y no fiable, señalización, respaldo por WebSocket.
+- Protocolos y transporte: **WebRTC DataChannel** con modos fiable y no fiable, señalización por PeerJS, latido entre los dos extremos y reconexión automática.
 - Tema de la materia a evaluar: latencia, pérdida de paquetes y frecuencia de muestreo. Se pueden **medir y documentar** los tiempos reales del proyecto.
 - Calibración y manejo de la deriva de sensores inerciales.
+- Telemetría: cada partida se guarda en Neon y el aviso llega a Telegram vía Make.
 
 ---
 
-## 10. Decisiones y cuestiones abiertas
+## 9. Decisiones y cuestiones abiertas
 
 ### Decididas
 
 | Tema | Decisión |
 |---|---|
 | Estilo visual | **Pixel art**, sprites chicos y paleta acotada para mantener cohesión. |
-| Micrófono | **Extra opcional.** Se implementa solo si sobra tiempo, con respaldo si el navegador no soporta la Web Speech API (Safari/iOS es irregular). Ninguna mecánica esencial depende de él. |
-| Dificultad | **Creciente por tramo**, sin selector. Cada ventanilla es más exigente que la anterior (Gerardo menos paciente, preguntas más precisas, ventanas de tiempo más cortas). |
-| Idioma | **Español rioplatense fijo** (voseo, mate, modismos). Simplifica los prompts y da identidad al humor. |
+| Diálogos | **Escritos** como modo principal; LLM opcional con `?llm=1` (el LLM alucinaba y perdía el hilo). |
+| Voces | Voces del navegador (Web Speech API), sin servicios externos. Se apagan con V o `?voz=0`. |
+| Dificultad | **Creciente por ventanilla**, sin selector. |
+| Idioma | **Español rioplatense fijo** (voseo, mate, modismos). |
 
 ### Abiertas
 
-- Nombre definitivo del juego y de la Municipalidad.
-- Privacidad: qué datos viajan por la red y qué se guarda (idealmente nada).
+- Privacidad: qué datos viajan por la red y qué se guarda (hoy: las estadísticas de la partida y las iniciales, nada más).
+- Medir la latencia y la duración real de una partida en el aula.
 
 ---
 
-## 11. Cómo correrlo
+## 10. Cómo correrlo
 
 ```bash
 npm install
@@ -299,60 +307,74 @@ cp .env.example .env.local   # completar GROQ_API_KEY (solo servidor; también s
 
 | Comando | Para qué |
 |---|---|
-| `npm run dev` | Servidor con **HTTPS** (certificado autofirmado) en `https://<IP-de-tu-PC>:5173`. Es el que hay que usar con un celular real. La primera vez el celular pedirá aceptar el certificado. **Sirve también las funciones de `api/`** (LLM) sin necesidad de Vercel: la clave se lee de `.env` o `.env.local` en cada pedido, sin reiniciar. |
+| `npm run dev` | Servidor con **HTTPS** (certificado autofirmado) en `https://<IP-de-tu-PC>:5173`. Es el que hay que usar con un celular real. La primera vez el celular pedirá aceptar el certificado. Sirve también las funciones de `api/` (LLM) sin necesidad de Vercel. |
 | `npm run dev:http` | Mismo servidor sin HTTPS, en el puerto 5174, para probar en el navegador de la PC. |
 | `npm run build` | Typecheck y build de producción. |
 
-Para producción, las carpetas `api/` se despliegan tal cual como funciones serverless en Vercel. Variables de entorno: `GROQ_API_KEY` (obligatoria), `DATABASE_URL`, `MAKE_WEBHOOK_URL` y `MAKE_WEBHOOK_KEY` (opcionales, ver `.env.example`).
+Para producción, las carpetas `api/` se despliegan tal cual como funciones serverless en Vercel. Variables de entorno: `GROQ_API_KEY` (solo para `?llm=1`), `DATABASE_URL`, `MAKE_WEBHOOK_URL` y `MAKE_WEBHOOK_KEY` (opcionales, ver `.env.example`).
 
-Para jugar: abrir la PC en `/`, escanear el QR con el celular (misma red WiFi) y tocar **Conectar**. Sin celular, el botón "Jugar sin celular" habilita el teclado: `←/→` inclinar, `S` sacudir, `F` lanzar, `T` sellar, `C` recentrar.
+**Para jugar:** abrir la PC en `/`, escanear el QR con el celular (misma red WiFi) y tocar **Conectar**. Sin celular, en el título se entra con **Enter** y se juega con el teclado (ver la tabla de teclas).
 
 ### Estructura
 
 ```
 index.html, controller.html     entradas de la PC y del celular
-src/shared/protocol.ts          mensajes y constantes de red
-src/shared/dialogue.ts          cliente del LLM (streaming + bloque de control)
-src/controller/main.ts          sensores, permisos, Wake Lock, envío a 60 Hz
-src/host/net.ts                 receptor WebRTC (PeerJS), descarta paquetes viejos
-src/host/gestures.ts            detección de sacudida, lanzamiento y sellado
-src/host/input.ts               estado de entrada y calibración
-src/host/scene.ts               la ventanilla: HUD, diálogo, planilla, finales
-src/host/intro.ts               historia y capacitación interactiva
-src/host/conversation.ts        motor: turnos, recursos, dificultad, reloj
-src/host/casos.ts               los 5 tramos: dato, dificultad, consejos y reloj
-src/host/boot.ts, ui.ts         carga de la escena y piezas de interfaz
-src/host/phone.ts               vista del celular en pantalla
-src/host/guion.ts               motor de diálogos escritos (modo principal)
-src/host/guiones/nelly.ts       guion del trámite de Nelly
-src/host/art.ts, audio.ts       arte pixel art y sonido generados en código
-api/dialogue.ts, api/check.ts   funciones serverless: LLM y validación del dato
-api/_cases.ts, api/_prompts.ts  casos secretos y prompts de Gerardo y Tomás
-api/_llm.ts, api/_guard.ts      cliente de Groq y límite de ritmo
-api/_db.ts                      conexión a Neon
-docs/PLAN-MEJORAS.md            plan de mejoras pendiente
-api/score.ts, api/ranking.ts    guardar partida (Neon + aviso a Make) y top
-src/host/puntaje.ts             pantalla de iniciales y tabla de fin de partida
+ranking.html                    página pública del ranking (para proyectar)
+src/shared/protocol.ts          mensajes, constantes de red y latido
 src/shared/score.ts             estadísticas y fórmula del puntaje
-db/schema.sql, ranking.html     esquema de la base y página pública del ranking
+src/shared/dialogue.ts          cliente del LLM (solo con ?llm=1)
+src/controller/main.ts          sensores, permisos, Wake Lock, envío, destello y latido del celular
+src/host/main.ts                arranque de la PC, teclas V/S, parámetros de URL
+src/host/net.ts                 receptor WebRTC (PeerJS), latido y descarte de paquetes viejos
+src/host/input.ts, gestures.ts  entrada, calibración y detección de gestos
+src/host/title.ts               pantalla de título (oficina viva, QR, top 5)
+src/host/menu.ts                menú, ajustes, ranking y cómo se juega
+src/host/navegacion.ts          navegación por inclinación y teclado en los menús
+src/host/ajustes.ts             ajustes del jugador, modo chicos, historia y localStorage
+src/host/oficina.ts             decorado animado de la oficina (título y menús)
+src/host/intro.ts               historia y capacitación interactiva
+src/host/scene.ts               la ventanilla: HUD, diálogo, planilla, finales
+src/host/pausa.ts               overlay de pausa y de celular desconectado
+src/host/conversation.ts        motor de la partida: turnos, recursos, dificultad, reloj
+src/host/guion.ts               motor de diálogos escritos (modo principal)
+src/host/textos.ts              textos fijos del motor (normal y modo chicos)
+src/host/escenarios/            historias: tipos.ts, index.ts (registro), nelly.ts, casaviva.ts, veterinaria.ts
+src/host/voz.ts                 voces del navegador por personaje
+src/host/puntaje.ts             pantalla de iniciales y tabla de fin de partida
+src/host/reloj.ts               el reloj de la oficina (11:00 a 13:00)
+src/host/phone.ts               vista del celular en pantalla
+src/host/qr.ts                  código QR de la sala
+src/host/art.ts, audio.ts       arte pixel art y sonido generados en código
+src/host/boot.ts, ui.ts         carga de la escena y piezas de interfaz
+api/dialogue.ts, api/check.ts   funciones del LLM (solo con ?llm=1): diálogo y validación
+api/_cases.ts, api/_prompts.ts  casos y prompts del modo LLM (solo Nelly)
+api/_llm.ts, api/_guard.ts      cliente de Groq y límite de ritmo
+api/score.ts, api/ranking.ts    guardar partida (Neon + aviso a Make) y top
+api/_db.ts                      conexión a Neon
+db/schema.sql                   esquema de la base
+docs/DEMO.md                    guion de la demo y ensayos previos
+docs/SPRINTS-PRESENTACION.md    plan de sprints y notas de cada uno
+docs/PLAN-MEJORAS.md            plan de mejoras pendiente
 ```
 
 ### Estado
 
 Hecho:
 - Conexión por QR, sensores a 60 Hz por canal no ordenado, calibración y detección de gestos.
-- **Introducción y capacitación interactiva** (historia en 3 tarjetas, 4 pasos que exigen hacer cada gesto).
-- **5 ventanillas jugables**, 4 finales, reloj global, relación con Gerardo.
-- **Decisión real:** Tomás se equivoca a propósito y el jugador tiene que sellar o rechazar.
-- **Recursos finitos** (cebadas y papelitos) y dificultad creciente.
-- **Arte pixel art dibujado en código** (personajes con expresiones, oficina, mostrador, mate), fuentes pixeladas y **efectos de sonido sintetizados**.
-- **Diálogo legible**: historial con colores, objetivo siempre visible, consejo contextual, marca ★ en la línea del dato.
-- **Celular con feedback**: instrucciones en vivo, confirmación de gestos, vibración y botones de respaldo.
-- Endpoints del LLM con streaming, límite de ritmo, validación del dato por código y prompts con personalidad, reglas de variedad y pistas ocultas en las quejas de Gerardo.
-- **Diálogos escritos** (`src/host/guion.ts` + `src/host/guiones/nelly.ts`) como modo principal; el LLM queda como opción con `?llm=1` y, si `/api` no responde, se vuelve al guion y se avisa en pantalla.
+- **Título vivo** con QR, código de sala y top 5; **menú** con JUGAR, CÓMO SE JUEGA, AJUSTES y RANKING, manejable con gestos y con teclado.
+- **Introducción y capacitación interactiva** (historia en 3 tarjetas, pasos que exigen hacer cada gesto), solo en el primer JUGAR de la sesión.
+- **5 ventanillas jugables**, 4 finales, reloj global, relación con el sabio, en cada una de las tres historias.
+- **Decisión real:** el pasante se equivoca a propósito y el jugador tiene que sellar o rechazar.
+- **Diálogos escritos** como modo principal; LLM opcional con `?llm=1`.
+- **Voces** por personaje (Web Speech API), con V y `?voz=0` para apagarlas. Sin voces, el juego sigue igual.
+- **Historias intercambiables** (Nelly, CasaViva y Veterinaria La Pulga) desde Ajustes o `?escenario=`.
+- **Modo chicos:** texto más grande, penalidades a la mitad, más recursos, voces prendidas y narración.
+- **Pausa** con P, Esc o el botón PAUSA del celular, y **reconexión automática** si se corta el celular (latido de 1 s, la misma sala).
+- **Celular:** confirmación con destello además de vibración, botones con íconos, sin datos de depuración salvo `?debug`.
+- **Recursos finitos** (cebadas y papelitos), dificultad creciente y arte pixel art dibujado en código.
 
-Verificado: typecheck y build; partidas en el navegador con el modo de prueba y con **Groq real** (`openai/gpt-oss-120b`: respuestas en 0,5 a 0,8 s, formato de control correcto, errores de Tomás y rechazo de datos mal anotados, avance de ventanillas); la capacitación en dos tamaños de ventana; conexión del celular simulado en ambos sentidos.
+Verificado: typecheck y build; partidas con teclado en el navegador de la PC en las tres historias (Nelly completa; CasaViva y Veterinaria con los 5 tramos y los finales probados); reconexión del celular simulada con `controller.html` real en otra pestaña (WebRTC por PeerJS).
 
-**No verificado:** los umbrales de los gestos con celulares físicos (iOS y Android), el sonido (no se pudo escuchar), una partida humana completa con el LLM, el final de la partida contra Groq real y el despliegue en producción.
+**No verificado:** nada se escuchó (las voces se probaron por eventos, no por parlante); Edge y Safari (solo se probó en Chromium de la Mac, que no trae voces es-AR); celular físico (iOS y Android: golpe, sacudida, escaneo del QR y destello); cortar el WiFi de verdad del celular y de la PC; una partida completa contra Neon con aviso real de Telegram vía Make; la duración real de una partida; el HUD a 1280×720 con la última versión.
 
-Pendiente: probar con el LLM y celulares reales y ajustar, música de fondo, animaciones de entrada de los personajes, accesibilidad (tamaños y contraste de la capacitación), despliegue en Vercel.
+Pendiente antes de la demo: el ensayo de `docs/DEMO.md`.
