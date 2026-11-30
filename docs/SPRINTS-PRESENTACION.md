@@ -1,0 +1,244 @@
+# Sprints para la presentación
+
+Plan de trabajo para las mejoras que pidió el profesor (más historias, voces para que jueguen los chicos, mejores menús), más la decisión del equipo de **reemplazar el LLM por diálogos escritos**. Cada sprint se corre en una **sesión nueva** de Claude Code, en orden, con el modelo indicado.
+
+Para arrancar un sprint, en una sesión nueva con el modelo indicado:
+
+> Leé `docs/SPRINTS-PRESENTACION.md` y ejecutá el **Sprint N**. Seguí las reglas comunes.
+
+## Resumen
+
+| # | Sprint | Modelo | Prioridad | Depende de |
+|---|---|---|---|---|
+| 1 | Diálogos escritos como modo principal | **Sonnet** | Imprescindible | — |
+| 2 | Voces de los personajes | **Sonnet** | Imprescindible | 1 |
+| 3 | Pantalla de título y menús | **Sonnet** | Imprescindible | 2 |
+| 4 | Historias intercambiables (objeto `Escenario`) | **Sonnet** | Imprescindible | 1, 3 |
+| 5 | Historias nuevas: CasaViva y Veterinaria | **Sonnet** | Imprescindible | 4 |
+| 6 | Modo chicos | **Haiku** | Deseable | 2, 3, 5 |
+| 7 | Pausa y desconexión del celular | **Sonnet** | Deseable | 3 |
+| 8 | Arreglos del celular | **Haiku** | Deseable | 3 |
+| 9 | README y guion de la demo | **Haiku** | Imprescindible (al final) | todos |
+
+Criterio de modelo: **Sonnet** para lo que cambia la arquitectura, integra varios módulos o exige buena escritura en rioplatense. **Haiku** para cambios acotados y bien especificados sobre algo que ya existe, y para documentación.
+
+Si falta tiempo: correr 1 → 5 y después el 9. Los sprints 6, 7 y 8 se pueden saltear.
+
+---
+
+## Reglas comunes (todas las sesiones)
+
+1. **Trabajar en `main`.** No crear ramas, worktrees ni PRs. Al terminar, un commit en `main` con mensaje en español, en el estilo del historial (ej. "Agrega voces a Gerardo y Tomás"). **No hacer push** salvo que el usuario lo pida.
+2. **Agregar al commit solo los archivos tocados** (`git add <archivos>`). **Nunca** `git add -A` ni `git add .`: en la raíz hay `proyecto_final_bi/` y `proyecto_final_bi.zip`, que son de otra materia y no van.
+3. Antes de commitear: `npm run build` (incluye typecheck) tiene que pasar.
+4. Probar en el navegador con el servidor `dev-http` de `.claude/launch.json` (puerto 5174). Sin celular se juega con teclado: T/Espacio sellar, R rechazar, F papelito, M mate, flechas para inclinar. En desarrollo `window.__game` expone Phaser; para forzar un final: `__game.scene.getScene('desk').conv.finish('bueno')`.
+5. Nunca imprimir ni commitear valores de `.env`.
+6. Al empezar, leer `README.md` y el sprint correspondiente. Los números de línea citados acá son orientativos: pueden haberse movido por sprints anteriores.
+7. Si algo del sprint no se pudo hacer o probar, decirlo en el resumen final y anotarlo al pie de este archivo en "Notas entre sprints".
+
+---
+
+## Sprint 1 · Diálogos escritos como modo principal (Sonnet)
+
+**Por qué:** el LLM alucina, pierde el hilo y depende de Groq y del WiFi del aula. Ya existe un motor de diálogos escritos en `src/host/mock.ts`, con la misma interfaz que el LLM (`texto` + bloque de control `animo/revela/anota`), que elige la frase según el estado. Hay que hacerlo el modo principal y que quede rico.
+
+**Tareas:**
+1. Separar motor y contenido:
+   - `src/host/guion.ts`: el motor (sale de `mock.ts`; borrar `mock.ts` y actualizar imports en `conversation.ts`).
+   - `src/host/guiones/nelly.ts`: los datos del trámite actual, con tipos exportados. Pensarlo para que el Sprint 4 lo mueva a un `Escenario` sin rediseñar.
+2. Guion por defecto: `usingMock` arranca en `true`. El LLM queda como opción con `?llm=1` (el código de `streamDialogue` y `/api/dialogue` no se borra).
+3. Más contenido por ventanilla, **mínimo 6 frases por bolsa**, respetando las personalidades del README (Gerardo desganado y monosilábico; Tomás bienintencionado y colgado):
+   - Tomás vago / Tomás preciso / Tomás lee el papelito (usa el texto de la pista) / Tomás anota.
+   - Gerardo se niega, en **tres niveles según paciencia** (alta, media, baja: cada vez más cortante).
+   - Gerardo revela el dato.
+   - Reacciones: mate recién servido, mate derramado, rechazo acertado, sello mal puesto, rechazo de algo correcto. `conversation.ts` ya deja estas marcas en `history` como líneas de `ciudadano`, y `estado.mate` indica mate reciente.
+4. **Sin repeticiones:** reemplazar `pick()` por bolsas barajadas por partida (no se repite una frase hasta agotar la bolsa).
+5. **Ventanilla 5 (Nelly):** el giro en 2 o 3 líneas escalonadas antes del dato si la relación es ≥ 50, y una versión fría si es menor. Ver "Giro narrativo" en el README.
+6. Ajustar la latencia simulada para que no parezca trabada (el typewriter de la escena ya da ritmo).
+
+**Hecho cuando:** se juega una partida completa con teclado sin llamar a `/api/dialogue` (verificar en la pestaña de red), en una ventanilla normal no se repite ninguna frase, el giro de Nelly aparece con relación alta, y con `?llm=1` el LLM sigue andando.
+
+---
+
+## Sprint 2 · Voces de los personajes (Sonnet)
+
+**Por qué:** que los chicos que todavía no leen bien puedan jugar.
+
+**Decisión:** Web Speech API del navegador (gratis, sin latencia). Para la demo usar **Edge**, que trae gratis voces argentinas ("Microsoft Tomas Online (Natural) – Spanish (Argentina)" y "Elena"). En la Mac sin Edge no hay es-AR: caer en es-MX o es-ES (Grandpa, Reed, Eddy, Paulina, Mónica). El celular nunca habla.
+
+**Tareas:**
+1. Crear `src/host/voz.ts` (esqueleto abajo): `hablar(texto, rol, onPalabra?) → Promise<void>`, `cancelar()`, `setVoz(on)`, selección de voz preferente por personaje.
+   - Gerardo: grave y lento (pitch ~0.8, rate ~0.9). Tomás: agudo y rápido (pitch ~1.25, rate ~1.1). Narrador: neutro.
+2. Integración en `conversation.ts`: `leer()` recibe quién habla y espera **a la vez** la voz (`onend`) y un mínimo de lectura. El turno siguiente recién arranca cuando termina la voz. `cancelar()` en `start()` y `finish()`.
+3. En `scene.ts`:
+   - Typewriter sincronizado con `onboundary` cuando llega; si no llega, avance por caracteres como hoy.
+   - Boca: abrir con cada palabra (boundary) o aletear mientras habla.
+   - Silenciar los beeps de `sfx('hablar')` cuando la voz está activa.
+4. **Narrador:** cuando aparece la planilla, leer "Tomás anotó …. ¿Sellás o rechazás?".
+5. **Desbloqueo de audio:** hoy el juego arranca al conectar el celular sin ningún clic en la PC, y el navegador no deja sonar nada. Agregar en el lobby un botón **"🔊 Activar sonido y voces"** que llame a `unlockAudio()` y "despierte" `speechSynthesis` (el Sprint 3 lo mueve a la pantalla de título).
+6. Toggles: tecla **V**, `?voz=0`, y conectar `setMuted` (`audio.ts`), que hoy nadie llama.
+7. Con `?debug`, mostrar en consola qué voz eligió para cada personaje.
+
+```ts
+// Esqueleto orientativo de src/host/voz.ts
+type Rol = 'gerardo' | 'tomas' | 'narrador';
+type Perfil = { prefer: RegExp[]; pitch: number; rate: number };
+const PERFIL: Record<Rol, Perfil> = {
+  gerardo: { prefer: [/Tomas.*Argentin/i, /Grandpa/i, /Jorge|Diego/i], pitch: 0.8, rate: 0.9 },
+  tomas: { prefer: [/Mateo.*Urugu/i, /Reed|Eddy/i, /Juan/i], pitch: 1.25, rate: 1.1 },
+  narrador: { prefer: [/Elena.*Argentin/i, /Paulina|Mónica/i], pitch: 1, rate: 0.95 },
+};
+const synth = typeof speechSynthesis !== 'undefined' ? speechSynthesis : undefined;
+let voces: SpeechSynthesisVoice[] = [];
+const cargar = () => (voces = synth?.getVoices().filter((v) => /^es/i.test(v.lang)) ?? []);
+cargar();
+synth?.addEventListener('voiceschanged', cargar);
+
+export let activa = !!synth;
+export const setVoz = (on: boolean) => { activa = on && !!synth; if (!on) cancelar(); };
+
+function elegir(p: Perfil) {
+  for (const re of p.prefer) { const v = voces.find((x) => re.test(x.name)); if (v) return v; }
+  return voces.find((v) => /es[-_]AR/i.test(v.lang)) ?? voces.find((v) => /es[-_](US|MX|419)/i.test(v.lang)) ?? voces[0];
+}
+
+export function hablar(texto: string, rol: Rol, onPalabra?: (i: number) => void): Promise<void> {
+  if (!activa || !synth || !texto.trim()) return Promise.resolve();
+  const p = PERFIL[rol];
+  const u = new SpeechSynthesisUtterance(texto.replace(/[★…]/g, ' '));
+  u.voice = elegir(p) ?? null; u.lang = u.voice?.lang ?? 'es-AR'; u.pitch = p.pitch; u.rate = p.rate;
+  return new Promise((resolve) => {
+    const fin = () => { clearTimeout(tope); clearInterval(ka); resolve(); };
+    const tope = setTimeout(fin, 3000 + texto.length * 110); // por si onend nunca llega (Safari)
+    const ka = setInterval(() => { if (!u.voice?.localService && synth.speaking) { synth.pause(); synth.resume(); } }, 10000); // Chrome corta voces de red a los ~15 s
+    u.onboundary = (e) => onPalabra?.(e.charIndex);
+    u.onend = fin; u.onerror = fin;
+    if (synth.speaking || synth.pending) synth.cancel();
+    synth.speak(u);
+  });
+}
+export function cancelar() { synth?.cancel(); }
+```
+
+**Hecho cuando:** en Chrome o Edge, Gerardo y Tomás hablan con voces distinguibles, no se pisan, el texto acompaña la voz, la planilla se lee en voz alta, V y `?voz=0` la apagan, y sin voces disponibles el juego anda igual que antes.
+
+---
+
+## Sprint 3 · Pantalla de título y menús (Sonnet)
+
+**Problemas de hoy:** el lobby es un formulario HTML (`index.html`) con fuente del navegador; conectar el celular arranca la partida directo (`main.ts`, `onStatus` → `startGame()`); el ranking no se ve antes de jugar; el fin de partida reinicia sin pasar por un menú (`puntaje.ts` → `conversation.ts`, `accion()` con `ended`).
+
+**Tareas:**
+1. **Phaser arranca al cargar la página** con una `TitleScene`:
+   - De fondo la oficina (`bg`, `counter`, Gerardo y Tomás con animación leve, reloj andando).
+   - Título "MESA DE ENTRADAS" en Press Start 2P y "Municipalidad de Villa Expediente".
+   - QR y **código de sala en un turnero LED** ("TURNO · SALA K7Q2"), "ESCANEÁ PARA JUGAR" titilando.
+   - Top 5 de `/api/ranking` rotando; si falla, no se muestra.
+   - Clic o tecla en la PC desbloquea audio y voces (traer acá el botón del Sprint 2).
+2. Al conectar el celular → **menú**, no la partida. Opciones: **JUGAR · CÓMO SE JUEGA · AJUSTES · RANKING**.
+   - Ajustes: voces on/off, sonido on/off. Dejar el lugar preparado para **Historia** (Sprint 4) y **Modo chicos** (Sprint 6).
+   - Guardar ajustes en `game.registry` y en `localStorage` (con try/catch).
+3. **Navegación:** con el celular, inclinar izquierda/derecha mueve la selección (reusar la histéresis de `puntaje.ts`, entra a 25° y sale a 18°), **sellar elige** y **rechazar vuelve**; el celular muestra la opción en grande con `phone.say` (`◀ JUGAR ▶`). Con teclado: ←/→, Enter/T/Espacio, R/Esc. Se sigue pudiendo jugar sin celular (el botón actual "jugar sin celular" pasa a ser una opción o tecla en el título).
+4. La capacitación solo se muestra la primera vez de la sesión (reusar `skipIntro`).
+5. **Pantalla de fin:** el título del final aparece estampado como un sello; después de cargar iniciales, **SELLAR = otra vez · RECHAZAR = menú**. Simplificar el pie de `puntaje.ts`.
+6. Mantener intacto el flujo de iniciales → `/api/score` → ranking → Make/Telegram.
+
+**Hecho cuando:** sin nadie jugando, la pantalla de título se ve viva; conectar el celular lleva al menú; el menú se recorre con gestos y con teclado; se puede jugar, terminar, volver al menú y jugar de nuevo sin recargar; `npm run build` pasa.
+
+---
+
+## Sprint 4 · Historias intercambiables (Sonnet)
+
+**Por qué:** el motor ya es genérico, pero la historia de Nelly está escrita a mano en varios lugares. Con el Sprint 1 ya no hace falta la mitad secreta de prompts.
+
+**Tareas:**
+1. Definir `interface Escenario` en `src/host/escenarios/tipos.ts` con todo lo que hoy está fijo:
+   - `id`, `titulo`, `descripcion` (una línea para el menú), `historia` (tarjetas), `finales`.
+   - Personajes: `sabio` y `pasante` con `nombre`, `color` y `spec` de sprite (`PersonaSpec` de `art.ts`, recoloreable). Los ids internos `'gerardo' | 'tomas'` quedan como **roles**; solo cambian los nombres visibles.
+   - `recurso`: nombre ("mate"), textos de los toasts (servido, derramado) y etiqueta del HUD.
+   - `casos` (lo de `CASOS_CLIENTE`: título, objetivo, apertura, pistas, dificultad) y el `guion` del Sprint 1 (con datos y variantes aceptadas).
+   - Textos de la capacitación que nombran personajes o el mate.
+2. Mover Nelly a `src/host/escenarios/nelly.ts` como escenario por defecto. Lugares a revisar: `casos.ts` (`HISTORIA`, `FINALES`, `CASOS_CLIENTE`), `scene.ts` (nombres, etiquetas "PACIENCIA DE GERARDO", "MATE"), toasts de `conversation.ts`, `intro.ts`, `art.ts` (`TOMAS`, `GERARDO`, `drawMate`).
+3. Registro `ESCENARIOS` y selector en **Ajustes → Historia** del menú, más `?escenario=<id>`.
+4. Con `?llm=1` y un escenario que no sea Nelly, usar el guion (el LLM solo conoce Nelly).
+5. El ranking sigue global (sin migrar la base). Opcional: mandar el id del escenario en el payload de Make.
+
+**Hecho cuando:** Nelly funciona idéntico que antes; agregar un escenario es crear un archivo y registrarlo; un escenario de prueba con otros nombres cambia todos los textos visibles; `npm run build` pasa.
+
+---
+
+## Sprint 5 · Historias nuevas: CasaViva y Veterinaria (Sonnet)
+
+Escribir dos escenarios completos en el formato del Sprint 4, con el mismo nivel de contenido que Nelly (bolsas de 6+ frases, tres niveles de negativa, reacciones, giro en la ventanilla 5, 3 tarjetas de historia, 4 finales). Personajes originales; recolorear sprites desde `PersonaSpec`.
+
+**A. Soporte "CasaViva" (temática IoT)**
+- Premisa: tu casa inteligente te dejó afuera y la cerradura no abre. Vas al servicio técnico oficial antes de que cierre.
+- Sabio: **Rubén**, técnico de nivel 2, harto de los clientes. Pasante: **Hogarín**, el asistente de voz de la empresa, que transcribe como un mal speech-to-text.
+- 5 datos: IP `192.168.0.47`, puerto `1883`, topic MQTT `casa/cerradura/set`, PIN `4815`, firmware `v2.3.1`. Errores de Hogarín: un dígito cambiado, una barra de menos, etc.
+- Recurso: un energizante (derramarlo moja el router). Sellar es "aplicar configuración".
+- Giro ventanilla 5: algo personal de Rubén que conecte con el jugador.
+
+**B. Veterinaria "La Pulga" (para chicos)**
+- Premisa: querés adoptar a Fideo, un perro del refugio, antes de que cierre; falta la libreta sanitaria completa.
+- Sabia: **Dra. Rufina**, cansada, con 14 gatos. Pasante: **Lalo**, voluntario de 15 años que anota con dibujitos.
+- 5 datos: vacuna "Quíntuple B", peso 8,4 kg, alimento "cachorro talla M", control "jueves 17:30", chip 9183.
+- Recurso: croquetas para Michi, el gato de la doctora (derramar = croquetas por el piso).
+- **Lenguaje simple:** frases cortas (≤ 12 palabras), sin ironía difícil ni jerga. Finales amables: nadie "pierde" de forma triste.
+
+**Hecho cuando:** los dos escenarios se eligen desde el menú, se juegan de punta a punta con teclado sin errores de consola, y todos los textos visibles (HUD, toasts, tutorial, finales) corresponden a cada historia.
+
+---
+
+## Sprint 6 · Modo chicos (Haiku)
+
+Opción **Ajustes → Modo chicos** (registry + localStorage). Al activarla:
+1. Texto ×1,3 en diálogo, barra de consejo y planilla (usar `fitText` de `ui.ts`).
+2. Paciencia baja más lento (decay ×0,6), +2 cebadas y +1 papelito por ventanilla.
+3. Penalidades a la mitad por sellar mal o rechazar de más.
+4. En la planilla, íconos grandes **🟢 ✔ SELLAR** y **🔴 ✘ RECHAZAR** además del color.
+5. Voces forzadas en on; el narrador también lee la barra de consejo cuando cambia.
+6. En el menú, sugerir la historia Veterinaria (sin forzarla).
+
+**Hecho cuando:** con modo chicos se ven los cambios 1–5, sin modo chicos el juego queda igual que antes, y `npm run build` pasa.
+
+---
+
+## Sprint 7 · Pausa y desconexión del celular (Sonnet)
+
+1. **Pausa:** Esc o P en la PC, y un botón **PAUSA** en el celular (botón, no gesto). Overlay "PAUSA" con opciones seguir / menú (navegable como el menú del Sprint 3). En pausa el reloj y la paciencia no corren y la voz se pausa.
+2. **Desconexión:** al recibir `lost` en `onStatus` (`main.ts`), pausar solo y mostrar el overlay con el QR y el código de sala para reconectar **a la misma sala**. Al volver `connected`, recalibrar y seguir. Hoy el aviso se escribe en `#conn`, dentro del lobby oculto: nadie lo ve.
+3. Probar la reconexión de verdad (recargar `controller.html` en el celular) y anotar el resultado.
+
+**Hecho cuando:** pausar y seguir no altera el reloj; si se corta el celular el juego se pausa, muestra cómo volver y retoma al reconectar.
+
+---
+
+## Sprint 8 · Arreglos del celular (Haiku)
+
+En `controller.html` y `src/controller/main.ts`:
+1. Ocultar el texto de depuración "inclinación X°" (`#dbg`) salvo con `?debug`.
+2. Íconos ✓ y ✗ en los botones SELLAR y RECHAZAR (no depender solo de verde y rojo).
+3. Destello de color a pantalla completa al confirmar cada gesto (iOS no vibra), además de `navigator.vibrate` donde exista.
+4. Tipografía y tamaños coherentes con la PC (Press Start 2P / VT323).
+
+**Hecho cuando:** el celular no muestra datos de depuración, cada gesto confirmado se ve aunque no vibre, y `npm run build` pasa.
+
+---
+
+## Sprint 9 · README y guion de la demo (Haiku)
+
+Sin tocar código.
+1. Actualizar `README.md` con lo que efectivamente quedó (revisar el código y "Notas entre sprints"): diálogos escritos y LLM opcional (`?llm=1`) con la justificación (el LLM alucinaba y perdía el hilo), voces, menús, historias, modo chicos, pausa.
+2. Crear `docs/DEMO.md`:
+   - **Checklist de 10 pasos:** título vivo sin nadie jugando → QR sin instalar nada → calibrar → menú con gestos → un gesto de cada tipo → Tomás anotando mal a propósito → voces → cortar el WiFi y retomar → iniciales y fila en `/ranking.html` → aviso de Telegram vía Make.
+   - **Plan B:** teclado si falla el celular; modo sin red.
+   - **Riesgos:** llevar parlante y probar el audio del aula, usar Edge para las voces argentinas, celular cargado, misma red.
+   - **Cómo defender el diseño:** MDA (mecánicas: gestos, recursos, reloj; dinámicas: equilibrar paciencia y atención, verificar antes de sellar; estética: humor, desafío), respuesta a cada gesto, capacitación que enseña haciendo, curva de dificultad, accesibilidad. Del lado IoT: latencia sensor→pantalla a 60 Hz, calibración, vibración, tolerancia a desconexión, telemetría (Neon + Make/Telegram).
+
+**Hecho cuando:** el README describe el juego tal como está y `docs/DEMO.md` se puede seguir en voz alta durante la presentación.
+
+---
+
+## Notas entre sprints
+
+_(Cada sesión agrega acá lo que no pudo hacer, decisiones que afectan a los sprints siguientes o cosas a probar.)_
