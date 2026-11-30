@@ -2,7 +2,8 @@ import { streamDialogue, type Control } from '../shared/dialogue';
 import type { Accion } from '../shared/protocol';
 import type { Stats } from '../shared/score';
 import { CASOS_CLIENTE, RELOJ, type FinalKey } from './casos';
-import { mockCheck, mockDialogue } from './mock';
+import { MARCAS, MotorGuion } from './guion';
+import { GUION_NELLY } from './guiones/nelly';
 import type { Sfx } from './audio';
 
 export type Quien = 'gerardo' | 'tomas';
@@ -30,6 +31,8 @@ const RECHAZO_MAL_COST = 10;
 const SPILL_COST = 5;
 const MEMORIA = 7; // líneas de charla que se le pasan al LLM (tope del servidor: 8)
 const ERROR_DECAY = 0.3; // después de cada anotación Tomás se equivoca menos
+/** Los diálogos escritos son el modo principal; el LLM (Groq) queda como opción con ?llm=1. */
+const LLM_PEDIDO = typeof location !== 'undefined' && new URLSearchParams(location.search).get('llm') === '1';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -49,7 +52,8 @@ export class Conversation {
   papelitos = 3;
   mate = 0; // segundos restantes del efecto
   elapsed = 0; // segundos de juego (alimenta el reloj de la pared)
-  usingMock = false;
+  /** true: diálogos escritos. false: LLM (solo con ?llm=1; si el LLM falla, vuelve al guion). */
+  usandoGuion = !LLM_PEDIDO;
   ended = false;
   busy = false;
   reading = false;
@@ -70,8 +74,15 @@ export class Conversation {
   private errarChance = 0;
   private errarProx = false;
   private runId = 0;
+  private guion = new MotorGuion(GUION_NELLY);
 
   constructor(private h: Hooks) {}
+
+  /** Etiqueta del modo de diálogo para el HUD: vacía con el guion, que es lo normal. */
+  get etiquetaModo() {
+    if (!LLM_PEDIDO) return '';
+    return this.usandoGuion ? '[LLM caído: guion]' : '[LLM]';
+  }
 
   get bloqueado() {
     return this.awaitingDecision || this.planillaAbierta || this.arrancando;
@@ -87,7 +98,8 @@ export class Conversation {
     this.relacion = 50;
     this.completados = 0;
     this.cont = { sellosMal: 0, rechazosOk: 0, rechazosMal: 0, mates: 0, derrames: 0, papelitos: 0 };
-    this.usingMock = false;
+    this.usandoGuion = !LLM_PEDIDO;
+    this.guion.nuevaPartida();
     this.arrancando = true;
     this.start(0);
   }
@@ -137,6 +149,7 @@ export class Conversation {
     this.mate = MATE_SECS;
     this.addPatience(MATE_PATIENCE);
     this.addRelacion(4);
+    this.history.push({ who: 'ciudadano', text: MARCAS.mate });
     this.h.fx('mate');
     this.h.toast('Gerardo acepta el mate: +paciencia', 'ok');
   }
@@ -149,6 +162,7 @@ export class Conversation {
     this.addPatience(-SPILL_COST);
     this.addRelacion(-4);
     this.cebadas = Math.max(0, this.cebadas - 1);
+    this.history.push({ who: 'ciudadano', text: MARCAS.derrame });
     this.h.toast('¡Se derramó el mate! −paciencia, −1 cebada', 'warn');
   }
 
@@ -239,7 +253,7 @@ export class Conversation {
           this.cont.sellosMal++;
           this.addPatience(-SELLO_MAL_COST);
           this.addRelacion(-8);
-          this.history.push({ who: 'ciudadano', text: '(El ciudadano selló la planilla y salió rechazada: el dato estaba mal.)' });
+          this.history.push({ who: 'ciudadano', text: MARCAS.selloMal });
         } else if (ok) {
           // Rechazaste algo que estaba bien.
           this.h.fx('mal');
@@ -247,7 +261,7 @@ export class Conversation {
           this.cont.rechazosMal++;
           this.addPatience(-RECHAZO_MAL_COST);
           this.addRelacion(-5);
-          this.history.push({ who: 'ciudadano', text: '(El ciudadano devolvió la planilla, pero el dato estaba bien.)' });
+          this.history.push({ who: 'ciudadano', text: MARCAS.rechazoMal });
         } else {
           // Rechazaste algo mal anotado: bien visto.
           this.h.fx('rechazar');
@@ -255,7 +269,7 @@ export class Conversation {
           this.cont.rechazosOk++;
           this.addRelacion(3);
           this.claridad = clamp(this.claridad + 10, 0, 100);
-          this.history.push({ who: 'ciudadano', text: '(El ciudadano devolvió la planilla: el dato estaba mal anotado.)' });
+          this.history.push({ who: 'ciudadano', text: MARCAS.rechazoOk });
         }
         this.pendingAnota = null;
         // La primera ventanilla enseña la mecánica: después del primer error, Tomás anota bien.
@@ -312,11 +326,11 @@ export class Conversation {
 
     let res: { texto: string; control: Control };
     try {
-      res = this.usingMock ? await mockDialogue(body, onText) : await streamDialogue(body, onText);
+      res = this.usandoGuion ? await this.guion.turno(body, onText) : await streamDialogue(body, onText);
     } catch {
-      if (!this.usingMock) this.h.toast('No hay conexión con el LLM: se usa el modo de prueba', 'warn');
-      this.usingMock = true;
-      res = await mockDialogue(body, onText);
+      if (!this.usandoGuion) this.h.toast('No hay conexión con el LLM: se usan los diálogos escritos', 'warn');
+      this.usandoGuion = true;
+      res = await this.guion.turno(body, onText);
     }
     this.busy = false;
     if (!this.alive(id)) return '';
@@ -343,7 +357,7 @@ export class Conversation {
   }
 
   private async verificar(anotado: string): Promise<boolean> {
-    if (this.usingMock) return mockCheck(this.tramo, anotado);
+    if (this.usandoGuion) return this.guion.check(this.tramo, anotado);
     try {
       const r = await fetch('/api/check', {
         method: 'POST',
@@ -353,8 +367,8 @@ export class Conversation {
       if (!r.ok) throw new Error(String(r.status));
       return ((await r.json()) as { correcto: boolean }).correcto;
     } catch {
-      this.usingMock = true;
-      return mockCheck(this.tramo, anotado);
+      this.usandoGuion = true;
+      return this.guion.check(this.tramo, anotado);
     }
   }
 

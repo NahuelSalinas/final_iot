@@ -242,3 +242,15 @@ Sin tocar código.
 ## Notas entre sprints
 
 _(Cada sesión agrega acá lo que no pudo hacer, decisiones que afectan a los sprints siguientes o cosas a probar.)_
+
+### Sprint 1 (hecho)
+
+- **Archivos:** motor en `src/host/guion.ts` (clase `MotorGuion`), contenido en `src/host/guiones/nelly.ts` (`GUION_NELLY`). `mock.ts` se borró. Los **tipos** (`Guion`, `VentanillaGuion`, `Reacciones`) quedaron en `guion.ts`, no en `nelly.ts`: así un escenario nuevo los importa del motor y no de otro escenario.
+- **Para el Sprint 4:** `Conversation` crea `new MotorGuion(GUION_NELLY)` en un solo lugar (`private guion`); el `Escenario` solo tiene que traer su `Guion`. Los datos de `nelly.ts` (dato, `aceptar`, `animoMinimo`, `clave`) repiten los de `api/_cases.ts`, que sigue siendo la fuente del modo LLM.
+- `usingMock` pasó a llamarse **`usandoGuion`** (arranca en `true`; `false` solo con `?llm=1`, y si el LLM falla vuelve a `true` con un aviso). La escena muestra `conv.etiquetaModo`: vacío con el guion, `[LLM]` o `[LLM caído: guion]` con `?llm=1`.
+- **Marcas del ciudadano:** viven en `MARCAS` (`guion.ts`). Además de las tres de decisión, ahora `servirMate()` y `derramar()` dejan su línea en `history`. Para que eso no rompa el LLM, `api/dialogue.ts` calcula `preguntaClara` con la última línea de un personaje (saltea las del ciudadano).
+- **Cambio de jugabilidad en modo guion:** la apertura de cada ventanilla no cuenta como pregunta clara. Antes, en las ventanillas 3 y 5 la apertura ya decía "sello"/"expediente" y Gerardo soltaba el dato en el primer turno. Con el LLM sigue como antes.
+- Después de cualquier decisión (rechazo acertado, sello mal, rechazo de algo correcto) Gerardo reacciona **y repite el dato** (cuenta como `revela`), y Tomás vuelve a anotar.
+- Giro de Nelly: tres líneas de Gerardo con intervenciones de Tomás que dependen del paso (`giro.tomas` es una bolsa por hueco). Con relación < 50 se usa `gerardoSi` de la ventanilla 5, que es la versión fría, y si la paciencia alcanza pero la relación no, Gerardo usa `faltaRelacion`.
+- Latencia simulada: 450–750 ms Gerardo y 300–600 ms Tomás; el texto llega entero y lo escribe la escena.
+- **Probado:** `npm run build`; partida completa con teclado hasta "Escritura firmada" sin pedidos a `/api/` ni errores de consola, sin frases repetidas (38 líneas); rechazo acertado, rechazo de algo correcto, mate y giro en el navegador; con `?llm=1`, `/api/dialogue` responde 200 y se ve `[LLM]`. Sello mal puesto, derrame, los tres niveles de negativa y la versión fría de Nelly se probaron con un script contra el motor, no en el navegador. No se jugó una partida entera con el LLM.

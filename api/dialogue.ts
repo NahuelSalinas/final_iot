@@ -41,7 +41,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Si Tomás preguntó bien lo decide el código: dejarlo a criterio del LLM generaba bucles de evasivas.
   const hist = Array.isArray(b.history) ? b.history : [];
-  const ultima = hist[hist.length - 1];
+  // Las marcas del ciudadano (mate, decisiones) no cortan la pregunta: se mira la última línea de un personaje.
+  const ultima = [...hist].reverse().find((h) => h?.who !== 'ciudadano');
   estado.preguntaClara = ultima?.who === 'tomas' && typeof ultima.text === 'string' && normalizar(ultima.text).includes(normalizar(caso.clave));
 
   const system = b.who === 'gerardo' ? promptGerardo(caso, estado) : promptTomas(caso, estado);

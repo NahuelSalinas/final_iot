@@ -408,7 +408,7 @@ export class DeskScene extends Phaser.Scene {
       }
       if (!c.ended) phone.say(h.celu, h.sub, h.tono);
     }
-    this.statusT.setText(c.usingMock ? '[modo sin LLM]' : '');
+    this.statusT.setText(c.etiquetaModo);
     const hh = Math.floor(c.hora() / 60);
     const mm = Math.floor(c.hora() % 60);
     this.relojT.setText(`${hh}:${String(mm).padStart(2, '0')}`).setColor(c.hora() > RELOJ.cierreMin - 15 ? COL.red : COL.amber);

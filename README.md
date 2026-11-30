@@ -322,7 +322,9 @@ src/host/intro.ts               historia y capacitación interactiva
 src/host/conversation.ts        motor: turnos, recursos, dificultad, reloj
 src/host/casos.ts               los 5 tramos: dato, dificultad, consejos y reloj
 src/host/boot.ts, ui.ts         carga de la escena y piezas de interfaz
-src/host/phone.ts, mock.ts      vista del celular en pantalla y modo sin LLM
+src/host/phone.ts               vista del celular en pantalla
+src/host/guion.ts               motor de diálogos escritos (modo principal)
+src/host/guiones/nelly.ts       guion del trámite de Nelly
 src/host/art.ts, audio.ts       arte pixel art y sonido generados en código
 api/dialogue.ts, api/check.ts   funciones serverless: LLM y validación del dato
 api/_cases.ts, api/_prompts.ts  casos secretos y prompts de Gerardo y Tomás
@@ -347,7 +349,7 @@ Hecho:
 - **Diálogo legible**: historial con colores, objetivo siempre visible, consejo contextual, marca ★ en la línea del dato.
 - **Celular con feedback**: instrucciones en vivo, confirmación de gestos, vibración y botones de respaldo.
 - Endpoints del LLM con streaming, límite de ritmo, validación del dato por código y prompts con personalidad, reglas de variedad y pistas ocultas en las quejas de Gerardo.
-- **Modo sin LLM** (`src/host/mock.ts`) si `/api` no responde; lo avisa en pantalla.
+- **Diálogos escritos** (`src/host/guion.ts` + `src/host/guiones/nelly.ts`) como modo principal; el LLM queda como opción con `?llm=1` y, si `/api` no responde, se vuelve al guion y se avisa en pantalla.
 
 Verificado: typecheck y build; partidas en el navegador con el modo de prueba y con **Groq real** (`openai/gpt-oss-120b`: respuestas en 0,5 a 0,8 s, formato de control correcto, errores de Tomás y rechazo de datos mal anotados, avance de ventanillas); la capacitación en dos tamaños de ventana; conexión del celular simulado en ambos sentidos.
 
