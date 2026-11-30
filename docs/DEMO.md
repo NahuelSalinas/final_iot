@@ -11,6 +11,44 @@ Para seguir en voz alta durante la presentación. Los pasos van en orden; cada u
 
 ---
 
+## Reparto del grupo
+
+La presentación se divide en cuatro partes de unos 3 o 4 minutos (≈13 min en total, con tiempo para preguntas). Cada parte tiene sus pasos de la demo y su defensa. Cada integrante lleva también un ensayo del "Ensayo previo".
+
+**Parte 1 · Idea y problema** (≈3 min)
+
+- Qué es Mesa de Entradas: juego de ventanilla inspirado en *Papers, Please*, donde el jugador influye en una conversación que no controla.
+- La premisa del kiosco de Nelly y por qué el celular es la "mano" del jugador.
+- Pasos 1 y 2 de la demo: título vivo y QR sin instalar nada.
+- Frase de cierre: "El celular es un dispositivo IoT que transmite sensores en tiempo real, y la PC lo usa como control."
+
+**Parte 2 · Control y conexión (IoT)** (≈4 min)
+
+- Pasos 3, 4, 5 y 8 de la demo: calibración, menú con gestos, un gesto de cada tipo, corte de WiFi y reconexión.
+- Qué defender: WebRTC con canal no ordenado a 60 Hz, el latido de 1 s, la pausa a los 3 s y la vuelta automática a la misma sala a los 5 s.
+- Aclarar que la latencia de menos de 50 ms es un objetivo de diseño; la medición real se muestra con los números del ensayo.
+- Ensayo a cargo: celular físico y cortes de WiFi.
+
+**Parte 3 · Diseño de juego** (≈4 min)
+
+- Pasos 6 y 7 de la demo: Tomás anota mal a propósito y las voces por personaje.
+- Qué defender con MDA: mecánicas (gestos, recursos finitos, reloj), dinámicas (paciencia contra atención, verificar antes de sellar) y estéticas (humor, desafío).
+- Onboarding (la capacitación enseña haciendo), curva de dificultad (tabla de cinco ventanillas) y accesibilidad (modo chicos, voces, íconos además del color).
+- Por qué diálogos escritos y no un LLM: alucinaba, perdía el hilo y dependía de internet. El LLM queda como opción con `?llm=1`.
+- Ensayo a cargo: voces en Edge con parlante.
+
+**Parte 4 · Telemetría y cierre** (≈3 min)
+
+- Pasos 9 y 10 de la demo: iniciales, `/ranking.html` y el aviso de Telegram.
+- Recorrido de los datos: `POST /api/score`, el puntaje lo calcula el servidor, se guarda en Neon, y Make manda el aviso a Telegram si entra al top 10.
+- Requisito de red: qué parte del juego sigue sin internet (el juego en sí) y qué no (ranking, aviso y reconexión).
+- Cierre con las conclusiones y las preguntas.
+- Ensayo a cargo: partida completa contra Neon y aviso de Telegram.
+
+Los nombres de cada parte se asignan dentro del grupo; el reparto de arriba es una propuesta.
+
+---
+
 ## Checklist de 10 pasos
 
 1. **Título vivo, sin nadie jugando.** Mostrar la oficina animada y el reloj andando. Decir: *"Esto es lo que ve el que llega al lugar antes de jugar. La PC espera un celular."*
