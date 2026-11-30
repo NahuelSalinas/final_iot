@@ -14,6 +14,8 @@ export interface VentanillaGuion {
   aceptar: string[];
   /** Versiones equivocadas del dato, para cuando el pasante anota mal. Ninguna puede contener una variante aceptada. */
   errores: string[];
+  /** Signos que sí cuentan al comparar (por ejemplo '/' en un topic): así "una barra de menos" es un error. */
+  signos?: string;
   /** Paciencia mínima (0-100) para que el sabio suelte el dato. */
   animoMinimo: number;
   /** Si es true, con relación < 50 el mínimo sube 35 y el sabio responde en frío. */
@@ -80,12 +82,12 @@ export interface PedidoTurno {
   history: { who: string; text: string }[];
 }
 
-export const normalizar = (s: string) =>
+/** Minúsculas, sin tildes, espacios ni signos (salvo los de `conservar`). */
+export const normalizar = (s: string, conservar = '') =>
   s
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]/g, '');
+    .replace(/[\s\S]/g, (c) =>(/[a-z0-9]/.test(c) || conservar.includes(c) ? c : ''));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -127,8 +129,9 @@ export class MotorGuion {
 
   /** ¿Lo anotado coincide con el dato? Comparación normalizada, como el servidor. */
   check(tramo: number, anotado: string): boolean {
-    const n = normalizar(anotado);
-    return this.g.ventanillas[tramo].aceptar.some((a) => n.includes(normalizar(a)));
+    const { aceptar, signos } = this.g.ventanillas[tramo];
+    const n = normalizar(anotado, signos);
+    return aceptar.some((a) => n.includes(normalizar(a, signos)));
   }
 
   async turno(b: PedidoTurno, onText: (t: string) => void): Promise<{ texto: string; control: Control }> {

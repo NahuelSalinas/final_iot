@@ -160,6 +160,8 @@ export interface PersonaSpec {
   bald?: boolean;
   lanyard?: boolean;
   cardigan?: boolean;
+  /** pelo largo a los costados, hasta los hombros */
+  melena?: boolean;
 }
 
 export type Estado = { boca: 0 | 1; animo: 0 | 1 | 2 };
@@ -214,6 +216,12 @@ function persona(c: Ctx, p: PersonaSpec, e: Estado, quien: 'tomas' | 'gerardo') 
     R(c, p.hair, 22, 9, 2, 6);
     R(c, p.hair, 15, 3, 3, 2);
     R(c, p.hair, 18, 4, 2, 1);
+  }
+  if (p.melena) {
+    R(c, p.hair, 6, 8, 3, 23);
+    R(c, p.hair, 23, 8, 3, 23);
+    R(c, p.hair, 7, 6, 1, 2);
+    R(c, p.hair, 24, 6, 1, 2);
   }
 
   // ojos

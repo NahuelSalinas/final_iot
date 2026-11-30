@@ -10,7 +10,7 @@ import { PantallaPuntaje } from './puntaje';
 import { calcularPuntaje, type FinalId, type Stats } from '../shared/score';
 import { phone } from './phone';
 import { RELOJ } from './reloj';
-import { bindKeys, COL, etiquetaAccion, FONT, FONT_TITLE, fitText, fitWidth, tiltFromKeys } from './ui';
+import { bindKeys, COL, etiquetaAccion, FONT, FONT_TITLE, fitText, fitWidth, sinTildes, tiltFromKeys } from './ui';
 import { hablar, vozLista, type Rol } from './voz';
 
 interface Linea {
@@ -334,7 +334,7 @@ export class DeskScene extends Phaser.Scene {
     const w = Math.min(520, this.W * 0.7);
     const color = { pendiente: 0xf2efe2, ok: 0xb9e0a5, mal: 0xf0b0a0 }[status];
     const { textos, sabio, pasante } = this.esc;
-    this.cardHead.setText(`${textos.planilla} · ${pasante.nombre.toUpperCase()} ANOTÓ`);
+    this.cardHead.setText(sinTildes(`${textos.planilla} · ${pasante.nombre.toUpperCase()} ANOTÓ`));
     this.cardDato.setText(text);
     this.cardKeys.setText(
       status === 'pendiente'

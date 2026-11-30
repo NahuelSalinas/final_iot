@@ -18,6 +18,9 @@ export const COL = {
   dim: '#9a94b8',
 };
 
+/** Press Start 2P dibuja las mayúsculas con tilde como minúsculas: se les saca la tilde (la Ñ queda). */
+export const sinTildes = (s: string) => s.replace(/[ÁÉÍÓÚÜ]/g, (c) => c.normalize('NFD').charAt(0));
+
 type Keys = Record<string, Phaser.Input.Keyboard.Key>;
 
 /** Teclas de respaldo para jugar sin celular: sirven también para depurar y para la demo si algo falla. */
