@@ -118,6 +118,17 @@ export interface Textos {
   };
 }
 
+/**
+ * Versión simple para el modo chicos: mismos datos y mismo sentido, con frases de 12 palabras como máximo.
+ * Se usa en lugar de consejos, mate y capacitación cuando Ajustes → Modo chicos está activo.
+ */
+export interface Simple {
+  consejos: Cinco<string>;
+  recursoConsejo: string;
+  recursoCapacitacion: string;
+  capacitacion: { papelito: string; sellar: string; rechazar: string; resumen: string };
+}
+
 export interface Escenario {
   /** minúsculas, números y guiones: va en ?escenario=<id>, en las texturas y en el aviso de Make */
   id: string;
@@ -132,6 +143,8 @@ export interface Escenario {
   pasante: Personaje;
   recurso: Recurso;
   textos: Textos;
+  /** Textos en versión simple para el modo chicos. */
+  simple: Simple;
   casos: Cinco<CasoCliente>;
   /** Diálogos escritos, un tramo por cada caso y en el mismo orden. */
   guion: Guion & { ventanillas: Cinco<VentanillaGuion> };

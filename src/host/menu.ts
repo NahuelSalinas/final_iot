@@ -118,8 +118,11 @@ export class MenuScene extends Phaser.Scene {
       {
         titulo: 'VOCES',
         valor: siNo(a.voces),
-        ayuda: (a.voces && !hayVoces() ? 'Este navegador no tiene voces en español.' : 'Los personajes leen en voz alta.') + falta,
+        ayuda: a.chicos
+          ? 'Con modo chicos las voces quedan siempre activadas.'
+          : (a.voces && !hayVoces() ? 'Este navegador no tiene voces en español.' : 'Los personajes leen en voz alta.') + falta,
         elegir: () => {
+          if (a.chicos) return;
           cambiarAjuste('voces', !a.voces);
           void hablar('Voces activadas.', 'narrador'); // no suena si se acaban de apagar
         },
@@ -142,7 +145,15 @@ export class MenuScene extends Phaser.Scene {
           cambiarAjuste('historia', ESCENARIOS[(ESCENARIOS.indexOf(historia) + 1) % ESCENARIOS.length].id);
         },
       },
-      // Acá va MODO CHICOS (Sprint 6): una Opcion más y las tarjetas se acomodan solas.
+      {
+        titulo: 'MODO\nCHICOS',
+        valor: siNo(a.chicos),
+        ayuda: `Texto grande, voces fijas y frases simples. Sugerido: ${ESCENARIOS.find((e) => e.id === 'veterinaria')?.titulo ?? 'la historia para chicos'}.` + falta,
+        elegir: () => {
+          cambiarAjuste('chicos', !a.chicos);
+          if (!a.chicos) void hablar('Modo chicos activado. Las voces quedan prendidas.', 'narrador');
+        },
+      },
       { titulo: 'VOLVER', ayuda: 'Al menú principal.', elegir: () => this.volver() },
     ];
   }

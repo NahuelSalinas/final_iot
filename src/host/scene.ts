@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Accion } from '../shared/protocol';
-import { escenarioActual } from './ajustes';
+import { escenarioActual, modoChicos } from './ajustes';
 import { STAGE_H, STAGE_W, dibujarAgujas, personaKey, recursoKey, type Estado } from './art';
 import { sfx, type Sfx } from './audio';
 import { Conversation, CPS, type Quien, type Tono } from './conversation';
@@ -11,7 +11,8 @@ import { calcularPuntaje, type FinalId, type Stats } from '../shared/score';
 import { phone } from './phone';
 import { RELOJ } from './reloj';
 import { bindKeys, COL, etiquetaAccion, FONT, FONT_TITLE, fitText, fitWidth, sinTildes, tiltFromKeys } from './ui';
-import { hablar, vozLista, type Rol } from './voz';
+import { fijos } from './textos';
+import { hablando as algoSuena, hablar, vozLista, type Rol } from './voz';
 
 interface Linea {
   who: Quien;
@@ -68,6 +69,10 @@ export class DeskScene extends Phaser.Scene {
   private dlgY = 0;
   private hintY = 0;
   private hintH = 0;
+  /** tamaño de los textos: 1,3 en modo chicos */
+  private k = 1;
+  /** último consejo que el narrador empezó a leer (en modo chicos) */
+  private narrado = '';
 
   // objetos
   private hud!: Phaser.GameObjects.Graphics;
@@ -107,6 +112,8 @@ export class DeskScene extends Phaser.Scene {
   create() {
     this.inp = this.registry.get('input') as InputState;
     const esc = (this.esc = escenarioActual());
+    this.k = modoChicos() ? 1.3 : 1;
+    this.narrado = '';
     const W = (this.W = this.scale.width);
     const H = (this.H = this.scale.height);
     // la escena se reusa cada vez que se vuelve del menú: nada puede quedar de la partida anterior
@@ -123,7 +130,8 @@ export class DeskScene extends Phaser.Scene {
 
     // --- layout ---
     const hudH = 88;
-    const dlgH = Math.max(132, Math.round(H * 0.3));
+    // en modo chicos el texto es 1,3 veces más grande: el cuadro crece en la misma proporción para que entren las líneas
+    const dlgH = Math.round(Math.max(132, H * 0.3) * this.k);
     const hintH = Math.round(Math.min(54, Math.max(44, H * 0.09)));
     this.stageTop = hudH;
     this.dlgY = H - dlgH;
@@ -174,7 +182,7 @@ export class DeskScene extends Phaser.Scene {
     // --- consejo del momento ---
     this.add.rectangle(W / 2, this.hintY + hintH / 2, W, hintH, 0x2a2848).setDepth(5);
     this.hintT = this.add
-      .text(W / 2, this.hintY + hintH / 2, '', { fontFamily: FONT, fontSize: f(Math.max(20, Math.min(26, W * 0.024))), color: COL.amber, align: 'center', wordWrap: { width: W - 24 } })
+      .text(W / 2, this.hintY + hintH / 2, '', { fontFamily: FONT, fontSize: f(Math.max(20, Math.min(26, W * 0.024)) * this.k), color: COL.amber, align: 'center', wordWrap: { width: W - 24 } })
       .setOrigin(0.5)
       .setDepth(6);
 
@@ -185,8 +193,8 @@ export class DeskScene extends Phaser.Scene {
     // --- planilla ---
     this.cardBg = this.add.graphics();
     this.cardHead = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: f(Math.max(10, small * 0.6)), color: COL.ink }).setOrigin(0.5, 0);
-    this.cardDato = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: f(Math.max(30, Math.min(46, W * 0.04))), color: COL.ink, align: 'center', wordWrap: { width: Math.min(520, W * 0.7) - 40 } }).setOrigin(0.5, 0);
-    this.cardKeys = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: f(Math.max(18, Math.min(24, W * 0.022))), color: COL.ink, align: 'center', wordWrap: { width: Math.min(520, W * 0.7) - 40 } }).setOrigin(0.5, 0);
+    this.cardDato = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: f(Math.max(30, Math.min(46, W * 0.04)) * this.k), color: COL.ink, align: 'center', wordWrap: { width: Math.min(520, W * 0.7) - 40 } }).setOrigin(0.5, 0);
+    this.cardKeys = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: f(Math.max(18, Math.min(24, W * 0.022)) * this.k), color: COL.ink, align: 'center', wordWrap: { width: Math.min(520, W * 0.7) - 40 } }).setOrigin(0.5, 0);
     this.card = this.add.container(W / 2, this.sy + STAGE_H * s * 0.34, [this.cardBg, this.cardHead, this.cardDato, this.cardKeys]).setDepth(7).setVisible(false);
 
     // --- avisos ---
@@ -259,7 +267,7 @@ export class DeskScene extends Phaser.Scene {
   }
 
   private nuevaLinea(who: Quien): Linea {
-    const size = Math.round(Math.max(22, Math.min(30, this.H * 0.04)));
+    const size = Math.round(Math.max(22, Math.min(30, this.H * 0.04)) * this.k);
     const obj = this.add
       .text(20, 0, '', { fontFamily: FONT, fontSize: `${size}px`, color: this.personaje(who).color, wordWrap: { width: this.W - 40 }, lineSpacing: 2 })
       .setDepth(6);
@@ -338,7 +346,7 @@ export class DeskScene extends Phaser.Scene {
     this.cardDato.setText(text);
     this.cardKeys.setText(
       status === 'pendiente'
-        ? `¿Coincide con lo que dijo ${sabio.nombre}?\nSELLAR (golpe ↓) si está bien · RECHAZAR (sacudir) si no`
+        ? fijos().planilla(sabio.nombre)
         : status === 'ok'
           ? `${textos.sellado} ✔`
           : `${textos.rechazado} ✘`,
@@ -405,9 +413,11 @@ export class DeskScene extends Phaser.Scene {
     const puntaje = calcularPuntaje(this.finStats);
     const stats = `${textos.tramos}: ${this.finStats.tramos}/${casos.length}  ·  Relación con ${sabio.nombre}: ${this.finStats.relacion}/100  ·  Puntaje: ${puntaje}`;
     const t3 = this.add.text(W / 2, H * 0.72, stats, { fontFamily: FONT, fontSize: '24px', color: COL.dim, wordWrap: { width: W * 0.9 }, align: 'center' }).setOrigin(0.5);
-    const t4 = this.add.text(W / 2, H * 0.84, 'Golpeá hacia abajo (o tecla T / Espacio) para anotar tu puntaje', { fontFamily: FONT, fontSize: '24px', color: COL.amber }).setOrigin(0.5);
+    const t4 = this.add.text(W / 2, H * 0.84, fijos().anotar, { fontFamily: FONT, fontSize: '24px', color: COL.amber }).setOrigin(0.5);
     this.overlay = this.add.container(0, 0, [dim, t2, t3, t4, this.estampar(fin.titulo.toUpperCase(), fin.color, W / 2, H * 0.22)]).setDepth(20);
     phone.say(fin.titulo.toUpperCase(), 'Golpeá hacia abajo para anotar tu puntaje', r === 'bueno' || r === 'justo' ? 'ok' : 'warn');
+    // en modo chicos el final también se narra: el chico no tiene por qué leerlo
+    if (modoChicos()) void hablar(`${fin.titulo}. ${fin.texto}`, 'narrador');
   }
 
   /** El título del final cae como un sello sobre el expediente. */
@@ -448,13 +458,15 @@ export class DeskScene extends Phaser.Scene {
     const { recurso, casos } = this.esc;
     const sabio = this.esc.sabio.nombre;
     const pasante = this.esc.pasante.nombre;
+    const f = fijos();
+    // en modo chicos los consejos de la historia vienen en versión simple (Escenario.simple)
+    const simple = modoChicos() ? this.esc.simple : undefined;
     if (c.awaitingDecision)
-      return { texto: `DECIDÍ: ¿lo que anotó ${pasante} coincide con lo que dijo ${sabio}?   SELLAR = golpe ↓   ·   RECHAZAR = sacudir`, celu: 'SELLÁ O RECHAZÁ', sub: 'Golpe ↓ sella · sacudir rechaza', tono: 'warn' };
-    if (c.patience < 35 && c.cebadas > 0) return { texto: recurso.consejo, celu: recurso.celu, sub: 'Inclinalo de costado, suave', tono: 'warn' };
-    if (c.claridad < CLARIDAD_OK && c.papelitos > 0)
-      return { texto: `${pasante} está perdido. Un PAPELITO lo encamina: empujá el celular hacia adelante.`, celu: 'PAPELITO', sub: 'Empujalo hacia adelante', tono: 'info' };
-    if (this.tramoT < 14) return { texto: casos[c.tramo].consejo, celu: 'ESCUCHÁ', sub: 'Mirá la pantalla', tono: 'info' };
-    return { texto: `Escuchá: cuando ${sabio} diga el dato (★), ${pasante} lo va a anotar. Ahí decidís.`, celu: 'ESCUCHÁ', sub: 'Mirá la pantalla', tono: 'info' };
+      return { texto: f.decidir(pasante, sabio), celu: 'SELLÁ O RECHAZÁ', sub: 'Golpe ↓ sella · sacudir rechaza', tono: 'warn' };
+    if (c.patience < 35 && c.cebadas > 0) return { texto: simple?.recursoConsejo ?? recurso.consejo, celu: recurso.celu, sub: 'Inclinalo de costado, suave', tono: 'warn' };
+    if (c.claridad < CLARIDAD_OK && c.papelitos > 0) return { texto: f.perdido(pasante), celu: 'PAPELITO', sub: 'Empujalo hacia adelante', tono: 'info' };
+    if (this.tramoT < 14) return { texto: simple?.consejos[c.tramo] ?? casos[c.tramo].consejo, celu: 'ESCUCHÁ', sub: 'Mirá la pantalla', tono: 'info' };
+    return { texto: f.escuchar(sabio, pasante), celu: 'ESCUCHÁ', sub: 'Mirá la pantalla', tono: 'info' };
   }
 
   // --- bucle -------------------------------------------------------------
@@ -535,7 +547,13 @@ export class DeskScene extends Phaser.Scene {
       const h = this.consejo();
       if (this.hintT.text !== h.texto) {
         this.hintT.setText(h.texto);
-        fitText(this.hintT, this.W - 24, this.hintH - 6, Math.max(20, Math.min(26, this.W * 0.024)), 14);
+        fitText(this.hintT, this.W - 24, this.hintH - 6, Math.max(20, Math.min(26, this.W * 0.024)) * this.k, 14);
+      }
+      // en modo chicos el narrador lee el consejo cuando cambia. Si justo suena una línea de diálogo, se reintenta
+      // en el próximo cuadro; la decisión no se repite porque ya la dice el narrador de la planilla
+      if (modoChicos() && h.texto !== this.narrado && !c.ended && !c.awaitingDecision && !algoSuena()) {
+        this.narrado = h.texto;
+        void hablar(h.texto, 'narrador');
       }
       if (!c.ended) phone.say(h.celu, h.sub, h.tono);
     }
@@ -560,7 +578,7 @@ export class DeskScene extends Phaser.Scene {
     bar(W - 16 - bw, c.patience, (v) => (v > 50 ? 0x6aa84f : v > 25 ? 0xe0a030 : 0xc2452d));
 
     // papelitos: lado de Tomás, a la derecha de su etiqueta
-    const maxPap = this.esc.casos[c.tramo].dif.papelitos;
+    const maxPap = c.maxPapelitos;
     const px0 = 16 + this.papLabel.width + 14;
     for (let i = 0; i < maxPap; i++) {
       const x = px0 + i * 24;
@@ -569,7 +587,7 @@ export class DeskScene extends Phaser.Scene {
     }
 
     // mate: lado del sabio, a la izquierda de su etiqueta
-    const maxCeb = this.esc.casos[c.tramo].dif.cebadas;
+    const maxCeb = c.maxCebadas;
     const { color, pajita } = this.esc.recurso;
     const mx0 = W - 16 - this.mateLabel.width - 14 - maxCeb * 26;
     for (let i = 0; i < maxCeb; i++) {

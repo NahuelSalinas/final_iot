@@ -70,6 +70,9 @@ export function setVoz(on: boolean) {
   if (!on) cancelar();
 }
 
+/** ¿Hay algo sonando ya? Sirve para no pisar una línea de diálogo con un aviso. */
+export const hablando = (): boolean => !!synth?.speaking;
+
 export function hayVoces(): boolean {
   if (!voces.length) cargar();
   return voces.length > 0;

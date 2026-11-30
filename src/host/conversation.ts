@@ -6,6 +6,8 @@ import type { Escenario } from './escenarios';
 import { MARCAS, MotorGuion } from './guion';
 import { RELOJ } from './reloj';
 import type { Sfx } from './audio';
+import { modoChicos } from './ajustes';
+import { fijos } from './textos';
 import { cancelar, type Rol } from './voz';
 
 export type Quien = 'gerardo' | 'tomas';
@@ -36,6 +38,11 @@ const SPILL_COST = 5;
 const MEMORIA = 7; // líneas de charla que se le pasan al LLM (tope del servidor: 8)
 const ERROR_DECAY = 0.3; // después de cada anotación Tomás se equivoca menos
 /** Los diálogos escritos son el modo principal; el LLM (Groq) queda como opción con ?llm=1. */
+// Modo chicos: la paciencia baja más lento, hay un poco más de yerba y papelitos, y las penalidades son la mitad.
+const CHICOS_DECAY = 0.6;
+const CHICOS_CEBADAS = 2;
+const CHICOS_PAPELITOS = 1;
+const CHICOS_PENALIDAD = 0.5;
 const LLM_PEDIDO = typeof location !== 'undefined' && new URLSearchParams(location.search).get('llm') === '1';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -64,6 +71,8 @@ export class Conversation {
   awaitingDecision = false;
   /** La planilla está sobre la mesa (decidiendo, verificando o mostrando el resultado): no se cebe mate ni se pasan papelitos. */
   planillaAbierta = false;
+  /** Modo chicos de esta partida (se toma al empezarla: el ajuste no cambia a mitad de juego). */
+  private chicos = false;
   /** Apertura de la primera conversación: los gestos que lleguen todavía son ruido (celular recién conectado, restos del menú). */
   arrancando = false;
   /** Contadores de la partida completa (no se reinician entre ventanillas). */
@@ -97,6 +106,15 @@ export class Conversation {
     return this.usandoGuion ? '[LLM caído: guion]' : '[LLM]';
   }
 
+  /** Tope de cebadas y papelitos del tramo actual (para dibujar los contadores). */
+  get maxCebadas() {
+    return this.esc.casos[this.tramo].dif.cebadas + (this.chicos ? CHICOS_CEBADAS : 0);
+  }
+
+  get maxPapelitos() {
+    return this.esc.casos[this.tramo].dif.papelitos + (this.chicos ? CHICOS_PAPELITOS : 0);
+  }
+
   get bloqueado() {
     return this.awaitingDecision || this.planillaAbierta || this.arrancando;
   }
@@ -112,6 +130,7 @@ export class Conversation {
     this.completados = 0;
     this.cont = { sellosMal: 0, rechazosOk: 0, rechazosMal: 0, mates: 0, derrames: 0, papelitos: 0 };
     this.usandoGuion = !this.llm;
+    this.chicos = modoChicos();
     this.guion.nuevaPartida();
     this.arrancando = true;
     this.start(0);
@@ -125,8 +144,8 @@ export class Conversation {
     const c = this.esc.casos[tramo];
     this.patience = c.animoInicial;
     this.claridad = c.claridadInicial;
-    this.cebadas = c.dif.cebadas;
-    this.papelitos = c.dif.papelitos;
+    this.cebadas = this.maxCebadas;
+    this.papelitos = this.maxPapelitos;
     this.mate = 0;
     this.papelito = null;
     this.pistaIdx = 0;
@@ -203,9 +222,11 @@ export class Conversation {
     }
 
     // papelito
-    const pista = this.esc.casos[this.tramo].pistas[this.pistaIdx];
+    // en modo chicos puede haber un papelito más que pistas: se repite la última
+    const pistas = this.esc.casos[this.tramo].pistas;
+    const pista = pistas[Math.min(this.pistaIdx, pistas.length - 1)];
     if (this.papelitos <= 0 || !pista) {
-      this.h.toast('No te quedan papelitos', 'warn');
+      this.h.toast(fijos().sinPapelitos, 'warn');
       return;
     }
     this.papelitos--;
@@ -222,7 +243,7 @@ export class Conversation {
     if (this.ended) return;
     this.elapsed += dt;
     this.mate = Math.max(0, this.mate - dt);
-    const decay = this.esc.casos[this.tramo].dif.decay;
+    const decay = this.esc.casos[this.tramo].dif.decay * (this.chicos ? CHICOS_DECAY : 1);
     this.addPatience(-decay * dt * (this.busy ? BUSY_DECAY : this.reading ? READING_DECAY : 1));
     if (this.hora() >= RELOJ.cierreMin) this.finish('cierre');
   }
@@ -277,23 +298,23 @@ export class Conversation {
           // Sellaste algo mal anotado.
           this.h.fx('mal');
           this.h.planilla(anotado, 'mal');
-          this.h.toast('¡Sellaste un dato incorrecto! −paciencia', 'warn');
+          this.h.toast(fijos().sellarMal, 'warn');
           this.cont.sellosMal++;
-          this.addPatience(-SELLO_MAL_COST);
+          this.addPatience(-SELLO_MAL_COST * this.penalidad());
           this.addRelacion(-8);
           this.history.push({ who: 'ciudadano', text: MARCAS.selloMal });
         } else if (ok) {
           // Rechazaste algo que estaba bien.
           this.h.fx('mal');
-          this.h.toast(`¡Estaba bien! ${this.esc.sabio.nombre} odia que le hagan perder el tiempo`, 'warn');
+          this.h.toast(fijos().estabaBien(this.esc.sabio.nombre), 'warn');
           this.cont.rechazosMal++;
-          this.addPatience(-RECHAZO_MAL_COST);
+          this.addPatience(-RECHAZO_MAL_COST * this.penalidad());
           this.addRelacion(-5);
           this.history.push({ who: 'ciudadano', text: MARCAS.rechazoMal });
         } else {
           // Rechazaste algo mal anotado: bien visto.
           this.h.fx('rechazar');
-          this.h.toast(`Bien visto: ${this.esc.pasante.nombre} lo anotó mal. Lo intenta de nuevo`, 'ok');
+          this.h.toast(fijos().bienVisto(this.esc.pasante.nombre), 'ok');
           this.cont.rechazosOk++;
           this.addRelacion(3);
           this.claridad = clamp(this.claridad + 10, 0, 100);
@@ -309,6 +330,10 @@ export class Conversation {
         this.h.planilla(null, 'pendiente');
       }
     }
+  }
+
+  private penalidad() {
+    return this.chicos ? CHICOS_PENALIDAD : 1;
   }
 
   private async avanzar(id: number, anotado: string) {

@@ -615,6 +615,24 @@ export const NELLY: Escenario = {
         'Capacitación completa.\n\nRegla de oro: Tomás a veces anota MAL.\nAntes de sellar, fijate que coincida con lo que dijo Gerardo.\n\nSi Gerardo se impacienta, servile un mate.\nSi Tomás está perdido, tirale un papelito.',
     },
   },
+  simple: {
+    consejos: [
+      'Tomás está perdido: tirale un papelito. Después mirá que anote bien.',
+      'Cuidá la yerba: solo tenés 3 cebadas en cada ventanilla.',
+      'Los papelitos molestan a Gerardo. Usalos solo si Tomás está perdido.',
+      'Se hace tarde: mirá el reloj de la pared.',
+      'Gerardo ayuda a quien le cae bien. Tratalo con cuidado.',
+    ],
+    recursoConsejo: 'Gerardo se va. Servile un MATE: inclinalo entre 15° y 35°.',
+    recursoCapacitacion: 'Inclinalo como si sirvieras un mate. Entre 15° y 35°, un segundo. Si te pasás, se derrama.',
+    capacitacion: {
+      papelito: 'Empujá el celular hacia adelante, como tirando un papelito. Le da una pista a Tomás. Cuesta un poco de paciencia.',
+      sellar: 'Golpeá hacia abajo, como si estamparas un sello. Así aprobás lo que anotó Tomás.',
+      rechazar: 'Sacudí el celular de lado a lado, diciendo "no". Así devolvés la planilla si no coincide.',
+      resumen:
+        'Capacitación completa.\n\nTomás a veces anota MAL.\nAntes de sellar, mirá lo que dijo Gerardo.\n\nSi Gerardo se impacienta, servile un mate.\nSi Tomás se pierde, tirale un papelito.',
+    },
+  },
   casos: CASOS,
   guion: { ventanillas: VENTANILLAS, reacciones: REACCIONES },
 };

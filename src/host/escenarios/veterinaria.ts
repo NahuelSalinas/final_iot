@@ -624,6 +624,24 @@ export const VETERINARIA: Escenario = {
         '¡Ya sabés jugar!\n\nLalo a veces se equivoca.\nAntes de sellar, compará con lo que dijo Rufina.\n\nSi Rufina se cansa, dale croquetas a Michi.\nSi Lalo se pierde, tirale un papelito.',
     },
   },
+  simple: {
+    consejos: [
+      'Lalo está perdido: mandale un papelito. Después mirá bien la libreta.',
+      'Cuidá las croquetas: hay 3 porciones en cada hoja.',
+      'Cada papelito cansa un poquito a Rufina. Usalos bien.',
+      'Mirá el reloj de la pared. Cierran a las 13:00.',
+      '¡Falta poquito! Cuidá mucho a la doctora Rufina.',
+    ],
+    recursoConsejo: 'Rufina está muy cansada. Dale CROQUETAS a Michi: inclinalo suave.',
+    recursoCapacitacion: 'Michi es el gato de la doctora. Inclinalo despacito, entre 15° y 35°. Esperá 1 segundo. Si te pasás, ¡se caen!',
+    capacitacion: {
+      papelito: 'Empujá el celular hacia adelante, como tirando un papelito. Así ayudás a Lalo. Rufina se cansa un poquito.',
+      sellar: 'Golpeá hacia abajo, como poniendo un sello. Así aprobás lo que anotó Lalo.',
+      rechazar: 'Sacudí el celular de lado a lado, diciendo "no". Así Lalo lo anota de nuevo.',
+      resumen:
+        '¡Ya sabés jugar!\n\nLalo a veces se equivoca.\nAntes de sellar, compará con lo que dijo Rufina.\n\nSi Rufina se cansa, dale croquetas a Michi.\nSi Lalo se pierde, tirale un papelito.',
+    },
+  },
   casos: CASOS,
   guion: { ventanillas: VENTANILLAS, reacciones: REACCIONES },
 };

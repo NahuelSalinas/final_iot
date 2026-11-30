@@ -620,6 +620,24 @@ export const CASAVIVA: Escenario = {
         'Capacitación completa.\n\nRegla de oro: Hogarín transcribe MAL.\nAntes de aplicar, compará cada número y cada barra con lo que dijo Rubén.\n\nSi Rubén se impacienta, servile un energizante.\nSi Hogarín está perdido, tirale un papelito.',
     },
   },
+  simple: {
+    consejos: [
+      'Hogarín se confunde: lanzale un papelito. Después compará los números.',
+      'Cuidá las latas: tenés 3 por paso.',
+      'Cada barra cuenta. Leé la planilla despacio antes de aplicar.',
+      'Se hace tarde: mirá el reloj. A las 13:00 cierran.',
+      'Rubén ayuda a quien le cae bien. Tratalo con cuidado.',
+    ],
+    recursoConsejo: 'Rubén se va. Servile una LATA: inclinalo entre 15° y 35°.',
+    recursoCapacitacion: 'Inclinalo como si sirvieras una lata. Entre 15° y 35°, un segundo. Si te pasás, mojás el router.',
+    capacitacion: {
+      papelito: 'Empujá el celular hacia adelante, como si tiraras un papelito. Le da una pista a Hogarín. Cuesta un poco de paciencia.',
+      sellar: 'Golpeá hacia abajo, como si dieras Enter con el puño. Así aplicás lo que anotó Hogarín.',
+      rechazar: 'Sacudí el celular de lado a lado, diciendo "no". Así descartás la configuración.',
+      resumen:
+        'Capacitación completa.\n\nHogarín transcribe MAL.\nAntes de aplicar, compará cada número con lo que dijo Rubén.\n\nSi Rubén se impacienta, servile una lata.\nSi Hogarín se pierde, tirale un papelito.',
+    },
+  },
   casos: CASOS,
   guion: { ventanillas: VENTANILLAS, reacciones: REACCIONES },
 };

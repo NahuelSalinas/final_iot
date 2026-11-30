@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
-import { escenarioActual } from './ajustes';
+import { escenarioActual, modoChicos } from './ajustes';
 import { sfx } from './audio';
 import type { Escenario } from './escenarios';
 import { PourDetector, POUR_MIN, SPILL_ANGLE, type InputState } from './input';
 import { phone } from './phone';
 import { STAGE_H, STAGE_W, recursoKey } from './art';
 import { bindKeys, COL, etiquetaAccion, FONT, FONT_TITLE, fitText, fitWidth, tiltFromKeys } from './ui';
+import { fijos } from './textos';
+import { cancelar, hablar } from './voz';
 import type { Accion } from '../shared/protocol';
 
 interface Paso {
@@ -17,40 +19,43 @@ interface Paso {
   celu: string;
 }
 
-/** Los gestos son siempre los mismos; lo que nombran personajes o el mate lo pone el escenario. */
-const pasosDe = ({ recurso, textos }: Escenario): Paso[] => [
-  {
-    ...recurso.capacitacion,
-    accion: 'mate',
-    teclado: 'flechas ←/→ para inclinar, o tecla M',
-    celu: 'Inclinalo de costado, suave',
-  },
-  {
-    titulo: 'LANZAR UN PAPELITO',
-    texto: textos.capacitacion.papelito,
-    accion: 'papelito',
-    teclado: 'tecla F',
-    celu: 'Empujalo hacia adelante',
-  },
-  {
-    titulo: 'SELLAR',
-    texto: textos.capacitacion.sellar,
-    accion: 'sellar',
-    teclado: 'tecla T o Espacio',
-    celu: 'Golpeá hacia abajo',
-  },
-  {
-    titulo: 'RECHAZAR',
-    texto: textos.capacitacion.rechazar,
-    accion: 'rechazar',
-    teclado: 'tecla R',
-    celu: 'Sacudilo de lado a lado',
-  },
-];
+/** Los gestos son siempre los mismos; lo que nombran personajes o el mate lo pone el escenario (en versión simple con modo chicos). */
+const pasosDe = ({ recurso, textos, simple }: Escenario, chicos: boolean): Paso[] => {
+  const mate = chicos ? { ...recurso.capacitacion, texto: simple.recursoCapacitacion } : recurso.capacitacion;
+  const cap = chicos ? simple.capacitacion : textos.capacitacion;
+  return [
+    {
+      ...mate,
+      accion: 'mate',
+      teclado: 'flechas ←/→ para inclinar, o tecla M',
+      celu: 'Inclinalo de costado, suave',
+    },
+    {
+      titulo: 'LANZAR UN PAPELITO',
+      texto: cap.papelito,
+      accion: 'papelito',
+      teclado: 'tecla F',
+      celu: 'Empujalo hacia adelante',
+    },
+    {
+      titulo: 'SELLAR',
+      texto: cap.sellar,
+      accion: 'sellar',
+      teclado: 'tecla T o Espacio',
+      celu: 'Golpeá hacia abajo',
+    },
+    {
+      titulo: 'RECHAZAR',
+      texto: cap.rechazar,
+      accion: 'rechazar',
+      teclado: 'tecla R',
+      celu: 'Sacudilo de lado a lado',
+    },
+  ];
+};
 
 /** Ignora acciones apenas se entra: el golpe que eligió la opción del menú no tiene que pasar la historia. */
 const ESPERA_MS = 500;
-const SEGUIR = 'Golpeá hacia abajo (o T / Espacio) para seguir  ·  RECHAZAR: menú';
 
 const claveVista = (id: string) => `introVista:${id}`;
 /** La historia de cada escenario se ve entera una sola vez por sesión (?skip la saltea siempre). */
@@ -102,7 +107,7 @@ export class IntroScene extends Phaser.Scene {
     this.ayuda = datos.modo === 'ayuda';
     if (!this.ayuda && introVista(this.registry)) return void this.scene.start('desk');
     this.esc = escenarioActual();
-    this.pasos = pasosDe(this.esc);
+    this.pasos = pasosDe(this.esc, modoChicos());
     // la escena se reusa: se arranca de cero cada vez
     this.phase = 'historia';
     this.pour = new PourDetector();
@@ -125,7 +130,10 @@ export class IntroScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-ENTER', (e: KeyboardEvent) => !e.repeat && (this.ayuda ? this.alMenu() : this.aLaVentanilla()));
     this.input.keyboard!.on('keydown-ESC', (e: KeyboardEvent) => !e.repeat && this.alMenu());
     this.unsub = this.inp.onAccion((a) => this.onAccion(a));
-    this.events.once('shutdown', () => this.unsub?.());
+    this.events.once('shutdown', () => {
+      this.unsub?.();
+      cancelar(); // ninguna narración de esta pantalla sigue en la siguiente
+    });
 
     const size = Math.round(Math.max(24, Math.min(40, W * 0.032)));
     this.size = size;
@@ -169,7 +177,7 @@ export class IntroScene extends Phaser.Scene {
   // --- historia ---------------------------------------------------------
 
   private pedirSeguir() {
-    this.prompt.setText(SEGUIR);
+    this.prompt.setText(fijos().seguir);
     fitWidth(this.prompt, this.scale.width - 24, this.size * 0.75);
   }
 
@@ -183,6 +191,11 @@ export class IntroScene extends Phaser.Scene {
     this.story.setText('');
     this.prompt.setText('');
     phone.say('HISTORIA', 'Golpeá hacia abajo para seguir · sacudí para volver', 'info');
+    // en modo chicos la tarjeta se narra: no hace falta saber leer para seguir la historia
+    if (modoChicos()) {
+      cancelar();
+      void hablar(this.full, 'narrador');
+    }
   }
 
   private nextCard() {
@@ -231,10 +244,14 @@ export class IntroScene extends Phaser.Scene {
     fitText(this.tutoTitle, colW, H * 0.09, Math.max(24, Math.min(36, W * 0.03)) * 0.6, 9);
     this.tutoText.setText(p.texto);
     fitText(this.tutoText, colW, H * 0.3, Math.max(24, Math.min(36, W * 0.03)), 14);
-    this.tutoKeys.setText(`Si no te sale, usá el botón "${etiquetaAccion(p.accion)}" del celular.\nTeclado: ${p.teclado}`);
+    this.tutoKeys.setText(fijos().teclado(etiquetaAccion(p.accion), p.teclado));
     fitText(this.tutoKeys, colW, H * 0.12, Math.max(24, Math.min(36, W * 0.03)) * 0.7, 12);
     this.mateImg?.setVisible(p.accion === 'mate');
     phone.say(p.titulo, p.celu, 'info');
+    if (modoChicos()) {
+      cancelar();
+      void hablar(`${p.texto} ${p.celu}.`, 'narrador');
+    }
 
     this.phoneBox?.destroy();
     const g = this.add.graphics();
@@ -289,10 +306,15 @@ export class IntroScene extends Phaser.Scene {
     this.phoneBox = undefined;
     const { width: W, height: H } = this.scale;
     const size = Math.round(Math.max(24, Math.min(38, W * 0.032)));
-    this.story.setText(this.esc.textos.capacitacion.resumen).setFontSize(size);
+    const resumen = modoChicos() ? this.esc.simple.capacitacion.resumen : this.esc.textos.capacitacion.resumen;
+    this.story.setText(resumen).setFontSize(size);
     fitText(this.story, W * 0.74, H * 0.5, size, 16);
+    if (modoChicos()) {
+      cancelar();
+      void hablar(resumen, 'narrador');
+    }
     const para = this.ayuda ? 'volver al menú' : this.esc.textos.empezar;
-    this.prompt.setText(`Golpeá hacia abajo (o tecla T / Espacio) para ${para}`).setPosition(W / 2, H * 0.86);
+    this.prompt.setText(fijos().entrar(para)).setPosition(W / 2, H * 0.86);
     fitWidth(this.prompt, W - 24, this.size * 0.75);
     if (this.ayuda) phone.say('¡LISTO!', 'Golpeá hacia abajo para volver al menú', 'ok');
     else phone.say(this.esc.textos.empezarCelu, 'Golpeá hacia abajo para empezar', 'ok');
