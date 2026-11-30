@@ -35,6 +35,7 @@ const PAPELITO_COST = 3;
 const SELLO_MAL_COST = 15;
 const RECHAZO_MAL_COST = 10;
 const SPILL_COST = 5;
+const PAUSA_MS = 100; // cada cuánto se mira si terminó la pausa
 const MEMORIA = 7; // líneas de charla que se le pasan al LLM (tope del servidor: 8)
 const ERROR_DECAY = 0.3; // después de cada anotación Tomás se equivoca menos
 /** Los diálogos escritos son el modo principal; el LLM (Groq) queda como opción con ?llm=1. */
@@ -69,6 +70,10 @@ export class Conversation {
   busy = false;
   reading = false;
   awaitingDecision = false;
+  /** En pausa no corre nada: ni reloj, ni paciencia, ni turnos, ni voz. */
+  pausada = false;
+  /** cuántas pausas hubo: sirve para saber si una pausa cortó la voz de una línea */
+  private pausas = 0;
   /** La planilla está sobre la mesa (decidiendo, verificando o mostrando el resultado): no se cebe mate ni se pasan papelitos. */
   planillaAbierta = false;
   /** Modo chicos de esta partida (se toma al empezarla: el ajuste no cambia a mitad de juego). */
@@ -172,7 +177,7 @@ export class Conversation {
 
   /** El jugador terminó de servir el mate. */
   servirMate() {
-    if (this.ended) return;
+    if (this.ended || this.pausada) return;
     if (this.cebadas <= 0) {
       this.h.toast(this.esc.recurso.toasts.sinStock, 'warn');
       return;
@@ -189,7 +194,7 @@ export class Conversation {
 
   /** Se derramó: castigo y se pierde la cebada. */
   derramar() {
-    if (this.ended) return;
+    if (this.ended || this.pausada) return;
     this.h.fx('derrame');
     this.cont.derrames++;
     this.addPatience(-SPILL_COST);
@@ -202,15 +207,27 @@ export class Conversation {
   /** Corta la partida al salir de la ventanilla: nada de lo que quede pendiente puede tocar la escena. */
   detener() {
     this.ended = true;
+    this.pausada = false;
     this.runId++;
     this.decide?.('rechazar');
     this.decide = undefined;
     cancelar();
   }
 
+  /** Frena la partida donde está y calla la voz (la línea cortada se repite al seguir). */
+  pausar() {
+    this.pausas++;
+    this.pausada = true;
+    cancelar();
+  }
+
+  seguir() {
+    this.pausada = false;
+  }
+
   /** Reacciones locales a las acciones: no esperan al LLM. */
   accion(a: Accion) {
-    if (this.ended) return;
+    if (this.ended || this.pausada) return;
     // con el formulario sobre la mesa sólo se sella o se rechaza: nada de mates ni papelitos de fondo
     if (this.bloqueado && (a === 'mate' || a === 'papelito')) return;
     if (a === 'mate') return this.servirMate();
@@ -240,7 +257,7 @@ export class Conversation {
   }
 
   tick(dt: number) {
-    if (this.ended) return;
+    if (this.ended || this.pausada) return;
     this.elapsed += dt;
     this.mate = Math.max(0, this.mate - dt);
     const decay = this.esc.casos[this.tramo].dif.decay * (this.chicos ? CHICOS_DECAY : 1);
@@ -281,7 +298,7 @@ export class Conversation {
         });
         // el narrador lee la planilla; se puede decidir sin esperar a que termine
         this.reading = true;
-        void this.h.voz('narrador', `${this.esc.pasante.nombre} anotó: ${anotado}. ¿Sellás o rechazás?`).then(() => {
+        void this.decir('narrador', `${this.esc.pasante.nombre} anotó: ${anotado}. ¿Sellás o rechazás?`, id).then(() => {
           if (this.alive(id)) this.reading = false;
         });
         const d = await decision;
@@ -291,6 +308,7 @@ export class Conversation {
         cancelar();
 
         const ok = await this.verificar(anotado);
+        await this.libre();
         if (!this.alive(id)) return;
         if (d === 'sellar' && ok) return void (await this.avanzar(id, anotado));
 
@@ -324,7 +342,7 @@ export class Conversation {
         // La primera ventanilla enseña la mecánica: después del primer error, Tomás anota bien.
         this.errarChance = this.tramo === 0 ? 0 : this.errarChance * ERROR_DECAY;
         this.errarProx = Math.random() < this.errarChance;
-        await sleep(1400);
+        await this.espera(1400, id);
         if (!this.alive(id)) return;
         this.planillaAbierta = false;
         this.h.planilla(null, 'pendiente');
@@ -342,7 +360,7 @@ export class Conversation {
     this.h.toast(`¡Dato correcto! ${this.esc.textos.superado}`, 'ok');
     this.completados++;
     this.addRelacion(2);
-    await sleep(1800);
+    await this.espera(1800, id);
     if (!this.alive(id)) return;
     if (this.tramo + 1 < this.esc.casos.length) this.start(this.tramo + 1);
     else this.finish(this.relacion >= 50 ? 'bueno' : 'justo');
@@ -350,9 +368,38 @@ export class Conversation {
 
   /** Pausa para que la línea suene y se pueda leer: el turno siguiente espera a las dos cosas. */
   private async leer(who: Quien, text: string) {
+    const id = this.runId;
     this.reading = true;
-    await Promise.all([this.h.voz(who, text), sleep(readTime(text))]);
-    this.reading = false;
+    await Promise.all([this.decir(who, text, id), this.espera(readTime(text), id)]);
+    if (id === this.runId) this.reading = false;
+  }
+
+  /** Dice la línea entera: si una pausa la corta, la repite al seguir. */
+  private async decir(rol: Rol, text: string, id: number) {
+    for (;;) {
+      await this.libre();
+      if (!this.alive(id)) return;
+      const antes = this.pausas;
+      await this.h.voz(rol, text);
+      if (antes === this.pausas) return;
+    }
+  }
+
+  /** Se cumple enseguida si se está jugando; en pausa, al seguir (o al salir de la partida). */
+  private async libre() {
+    while (this.pausada) await sleep(PAUSA_MS);
+  }
+
+  /** Como sleep, pero el tiempo en pausa no cuenta. */
+  private async espera(ms: number, id: number) {
+    let antes = performance.now();
+    for (let falta = ms; falta > 0 && id === this.runId; ) {
+      await sleep(Math.min(falta, PAUSA_MS));
+      const ahora = performance.now();
+      if (!this.pausada) falta -= ahora - antes;
+      antes = ahora;
+    }
+    await this.libre();
   }
 
   private say(who: Quien, text: string) {
@@ -378,7 +425,7 @@ export class Conversation {
       },
       history: this.memoria(),
     };
-    const onText = (t: string) => this.alive(id) && this.h.speak(who, t, false);
+    const onText = (t: string) => this.alive(id) && !this.pausada && this.h.speak(who, t, false);
 
     let res: { texto: string; control: Control };
     try {
@@ -389,6 +436,8 @@ export class Conversation {
       this.usandoGuion = true;
       res = await this.guion.turno(body, onText);
     }
+    // una respuesta que llega en pausa espera: todavía no puede mover la paciencia ni aparecer
+    await this.libre();
     if (!this.alive(id)) return '';
     this.busy = false;
 
@@ -437,6 +486,7 @@ export class Conversation {
   private finish(r: FinalId) {
     if (this.ended) return;
     this.ended = true;
+    this.pausada = false;
     cancelar();
     this.decide?.('rechazar');
     this.h.fx(r === 'bueno' || r === 'justo' ? 'ganar' : 'perder');

@@ -335,3 +335,17 @@ Reglas del contenido:
   - No se jugó una partida completa de las cinco ventanillas, ni con modo chicos ni sin él. El equilibrio (si es de verdad más fácil) hay que medirlo jugando.
   - Celular real.
   - En 800×486 el título del tramo se superpone con los rótulos de ATENCIÓN y PACIENCIA. El HUD no se tocó en este sprint; hay que mirarlo a 1280×720.
+
+### Sprint 7 (hecho)
+
+- **Archivos nuevos:** `src/host/pausa.ts` (overlay de pausa) y `qr.ts` (QR compartido con el título). Cambios en `net.ts`, `main.ts`, `input.ts`, `scene.ts`, `conversation.ts`, `title.ts`, `shared/protocol.ts`, `controller/main.ts` y `controller.html`.
+- **Pausa:** P o Esc en la PC, o el botón **PAUSA** del celular. Opciones SEGUIR / MENÚ: inclinar o ←/→ eligen, sellar o Enter aceptan; rechazar, P o Esc siguen. No corren el reloj, la paciencia, los turnos ni los avisos. La voz se corta y la línea cortada se repite al seguir.
+- **Latido:** el celular manda `ping` cada 1 s y la PC contesta `pong`. Sin sensores ni ping por 3 s, la PC da `lost` y pausa. Sin respuesta por 5 s, el celular tira la conexión y **vuelve a entrar solo** a la misma sala, sin recargar. La PC también vuelve a publicar la sala si se quedó sin internet. Tiempos en `shared/protocol.ts`.
+- **Corte en la partida:** overlay "CELULAR DESCONECTADO" con código, QR, estado de la sala y SEGUIR CON TECLADO / MENÚ. Al volver, cuenta de 3 s, recalibra y sigue; si la pausa la había pedido el jugador, queda en pausa. También sale en la pantalla de puntaje.
+- **Dos celulares:** maneja el último que entra; el otro queda ignorado y retoma solo si ese se calla.
+- **Reconexión probada (navegador del panel, `dev-http`, `controller.html` real en otra pestaña, WebRTC por el servidor público de PeerJS):** al cerrar la pestaña la PC pausó en unos 3,5 s; al reabrirla con la misma sala y tocar CONECTAR volvió, contó 3 s y siguió con el reloj donde estaba. Con un corte silencioso (se anularon los envíos del celular) la PC pausó a los 3,1 s y la misma página reconectó sola.
+- **También probado:** `npm run build`; reloj y paciencia quietos 10 s en pausa; botón PAUSA e inclinación del control; P, Esc, R, flechas y MENÚ; pausa mientras el personaje "piensa", con la planilla abierta y justo después de decidir, con las voces es-MX de la Mac (en modo chicos); sala caída y recuperada (socket cerrado y `navigator.onLine` simulados).
+- **No probado:** **celular físico y WiFi apagado de verdad** (ni el celular ni la PC), nada se escuchó, Edge, Safari/iOS y `?llm=1`. En el panel los sensores se simularon (se forzó el permiso y se inyectó la inclinación), así que golpe y sacudida reales en la pausa no se probaron.
+- **Ensayar antes de la demo:** cortar el WiFi **del celular** y volver a prenderlo, y repetir con el de la PC. La reconexión necesita internet (PeerJS en la nube), no solo la red local. Si el corte es corto, la misma conexión puede revivir sola.
+- **Fuera de alcance:** en la capacitación y la historia no hay pausa automática (no corre el reloj; Esc vuelve al menú). En el menú, un corte sigue llevando al título, y al reconectar se entra solo al menú.
+- **README:** falta contar la pausa, el latido y P/Esc (Sprint 9).

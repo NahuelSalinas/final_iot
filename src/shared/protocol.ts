@@ -8,6 +8,10 @@ export type CtrlMsg =
   | { t: 'hello'; ua: string }
   | { t: 'calibrate' }
   | { t: 'act'; a: Accion }
+  /** botón PAUSA: pausa o sigue la partida (no hay gesto) */
+  | { t: 'pausa' }
+  /** latido: la PC contesta "pong" */
+  | { t: 'ping' }
   | { t: 'mic'; text: string };
 
 /** PC → celular: instrucciones y feedback. */
@@ -16,7 +20,16 @@ export type HostMsg =
   | { t: 'buzz'; ms: number }
   | { t: 'did'; label: string }
   /** texto del botón de servir según la historia ("SERVIR MATE") */
-  | { t: 'recurso'; boton: string };
+  | { t: 'recurso'; boton: string }
+  /** respuesta al latido */
+  | { t: 'pong' };
+
+// Latido (ms). El celular manda un ping seguido; cada punta da por cortado el enlace si no oye a la otra.
+export const PING_MS = 1000;
+/** la PC, sin sensores ni ping durante este lapso, avisa que se perdió el celular y pausa */
+export const SILENCIO_PC_MS = 3000;
+/** el celular espera más antes de tirar la conexión: un corte corto se recupera solo */
+export const SILENCIO_CELU_MS = 5000;
 
 /** Canal no fiable y desordenado: flujo de sensores, el último paquete reemplaza al anterior. */
 export interface SensorPacket {

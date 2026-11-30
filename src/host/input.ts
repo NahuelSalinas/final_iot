@@ -20,10 +20,14 @@ export class InputState {
   pitch = 0;
   yaw = 0;
   connected = false;
+  /** true desde que algún celular se conectó: la pausa ofrece el QR para que vuelva */
+  huboCelular = false;
 
   private yawZero = 0;
   private lastAlpha = 0;
   private listeners = new Set<(a: Accion) => void>();
+  private pausas = new Set<() => void>();
+  private conexiones = new Set<(conectado: boolean) => void>();
 
   /** Devuelve la función para darse de baja (hay que llamarla al cerrar la escena). */
   onAccion(fn: (a: Accion) => void): () => void {
@@ -33,6 +37,35 @@ export class InputState {
 
   emit(a: Accion) {
     [...this.listeners].forEach((fn) => fn(a));
+  }
+
+  /** Botón PAUSA del celular. Devuelve la función para darse de baja. */
+  onPausa(fn: () => void): () => void {
+    this.pausas.add(fn);
+    return () => this.pausas.delete(fn);
+  }
+
+  pedirPausa() {
+    [...this.pausas].forEach((fn) => fn());
+  }
+
+  /** Aviso de que el celular se conectó o se cortó. Devuelve la función para darse de baja. */
+  onConexion(fn: (conectado: boolean) => void): () => void {
+    this.conexiones.add(fn);
+    return () => this.conexiones.delete(fn);
+  }
+
+  setConnected(c: boolean) {
+    if (c === this.connected) return;
+    this.connected = c;
+    if (c) this.huboCelular = true;
+    else {
+      // la última inclinación no puede quedar sirviendo (o derramando) sola, ni arrastrarse al volver
+      this.roll = 0;
+      this.pitch = 0;
+      this.primero = true;
+    }
+    [...this.conexiones].forEach((fn) => fn(c));
   }
 
   private primero = true;

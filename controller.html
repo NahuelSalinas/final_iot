@@ -30,6 +30,9 @@
       #grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
       #grid button { font-size: 24px; padding: 18px 8px; }
       #grid .sellar { border-color: var(--green); } #grid .rechazar { border-color: var(--red); }
+      #extra { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      #extra button { font-size: 18px; padding: 10px 8px; }
+      #extra #pausa { border-color: var(--amber); }
       small { opacity: .55; text-align: center; display: block; font-size: 18px; }
       #status { text-align: center; min-height: 1.2em; opacity: .85; font-size: 20px; }
       #dbg { font-size: 15px; opacity: .45; text-align: center; white-space: pre; }
@@ -56,7 +59,10 @@
           <button data-a="rechazar" class="rechazar">RECHAZAR</button>
         </div>
         <small>Los botones son por si un gesto no sale.</small>
-        <button id="recenter" style="font-size:18px; padding:8px">Recentrar</button>
+        <div id="extra">
+          <button id="pausa">PAUSA</button>
+          <button id="recenter">Recentrar</button>
+        </div>
       </section>
       <p id="status"></p>
       <div id="dbg"></div>

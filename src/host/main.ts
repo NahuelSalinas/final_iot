@@ -26,6 +26,7 @@ iniciarAjustes(params);
 
 let game: Phaser.Game | undefined;
 let estado = 'Preparando la sala…';
+let salaLista = false;
 let audioActivo = false;
 
 // El navegador solo habilita el audio tras un clic o una tecla en esta ventana. La primera vez además
@@ -76,10 +77,16 @@ async function arrancar() {
   game.registry.set('input', input);
   game.registry.set('sala', sala);
   game.registry.set('conn', estado);
+  game.registry.set('salaLista', salaLista);
   game.registry.set('audioActivo', audioActivo);
   game.registry.set('skipIntro', params.has('skip'));
   publicarAjustes(game.registry);
   if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game; // para depurar en consola
+}
+
+function mostrarEstado(texto: string) {
+  estado = texto;
+  game?.registry.set('conn', estado);
 }
 
 const net = startHost(room, {
@@ -90,16 +97,25 @@ const net = startHost(room, {
   onCtrl: (m) => {
     if (m.t === 'calibrate') input.calibrate();
     else if (m.t === 'act') input.emit(m.a);
+    else if (m.t === 'pausa') input.pedirPausa();
   },
   onStatus: (s, detail) => {
-    estado = { waiting: 'Esperando celular…', connected: 'Celular conectado ✔', lost: 'Se perdió la conexión: reconectá escaneando de nuevo', error: `Error: ${detail ?? ''}` }[s];
-    game?.registry.set('conn', estado);
     // un error de la sala no corta un celular que ya está conectado
-    if (s !== 'error') input.connected = s === 'connected';
+    if (s === 'error') {
+      if (!input.connected) mostrarEstado(`Error: ${detail ?? ''}`);
+      return;
+    }
+    mostrarEstado({ waiting: 'Esperando celular…', connected: 'Celular conectado ✔', lost: 'Se cortó el celular: esperando que vuelva…' }[s]);
     if (s === 'connected') {
       input.calibrate();
+      input.setConnected(true);
       phone.resend();
-    }
+    } else if (s === 'lost') input.setConnected(false);
+  },
+  onSala: (lista) => {
+    salaLista = lista;
+    game?.registry.set('salaLista', lista);
+    if (!input.connected) mostrarEstado(lista ? 'Esperando celular…' : 'La PC no tiene conexión: reintentando…');
   },
 });
 phone.setSender(net.send);

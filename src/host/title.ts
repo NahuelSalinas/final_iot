@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import QRCode from 'qrcode';
 import { escenarioActual } from './ajustes';
 import { STAGE_H, STAGE_W } from './art';
 import { isMuted, sfx } from './audio';
@@ -8,6 +7,7 @@ import { alRedimensionar, teclasDeMenu } from './navegacion';
 import { Oficina } from './oficina';
 import { phone } from './phone';
 import { pedirRanking } from './puntaje';
+import { ponerQr } from './qr';
 import type { FilaRanking } from '../shared/score';
 import { COL, FONT, FONT_TITLE, fitWidth } from './ui';
 import { activa as vozActiva, hayVoces } from './voz';
@@ -156,21 +156,7 @@ export class TitleScene extends Phaser.Scene {
       .setShadow(0, 0, '#ff5a36', 10, false, true)
       .setDepth(3);
 
-    // QR con módulos de un número entero de píxeles: así se escanea mejor desde lejos
-    const margen = 2;
-    const modulos = QRCode.create(sala.url).modules.size + margen * 2;
-    const escala = Math.max(2, Math.floor(lado / modulos));
-    const clave = `qr_${escala}`;
-    const yQr = y + led + 8 + lado / 2;
-    const poner = () => this.add.image(Math.round(x), Math.round(yQr), clave).setDepth(3);
-    if (this.textures.exists(clave)) poner();
-    else {
-      const lienzo = document.createElement('canvas');
-      void QRCode.toCanvas(lienzo, sala.url, { margin: margen, scale: escala }).then(() => {
-        if (!this.textures.exists(clave)) this.textures.addCanvas(clave, lienzo);
-        if (this.sys.isActive()) poner();
-      });
-    }
+    ponerQr(this, sala.url, x, y + led + 8 + lado / 2, lado, (qr) => qr.setDepth(3));
 
     const escanea = this.add
       .text(x, y + led + 8 + lado + rotulo / 2, 'ESCANEÁ PARA JUGAR', { fontFamily: FONT, color: COL.greenLight })

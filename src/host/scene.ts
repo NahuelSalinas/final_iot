@@ -6,13 +6,14 @@ import { sfx, type Sfx } from './audio';
 import { Conversation, CPS, type Quien, type Tono } from './conversation';
 import type { Escenario } from './escenarios';
 import { PourDetector, type InputState } from './input';
+import { PantallaPausa, type Eleccion } from './pausa';
 import { PantallaPuntaje } from './puntaje';
 import { calcularPuntaje, type FinalId, type Stats } from '../shared/score';
 import { phone } from './phone';
 import { RELOJ } from './reloj';
 import { bindKeys, COL, etiquetaAccion, FONT, FONT_TITLE, fitText, fitWidth, sinTildes, tiltFromKeys } from './ui';
 import { fijos } from './textos';
-import { hablando as algoSuena, hablar, vozLista, type Rol } from './voz';
+import { cancelar, hablando as algoSuena, hablar, vozLista, type Rol } from './voz';
 
 interface Linea {
   who: Quien;
@@ -45,6 +46,8 @@ const ESPERA_VOZ = 1500; // lo que el texto aguanta a que la voz arranque
 const ESPERA_PALABRA = 600; // y, ya sonando, a que llegue el primer onboundary
 const SIN_PALABRAS = 2000; // sin onboundary en este lapso, se avanza por caracteres
 const BOCA_ABIERTA = 160;
+/** al volver de la pausa: el rebote del golpe que eligió SEGUIR no puede sellar la planilla */
+const TRAS_PAUSA_MS = 600;
 
 /**
  * La ventanilla. De arriba abajo: panel de estado, escenario, consejo del momento y cuadro de diálogo.
@@ -56,8 +59,13 @@ export class DeskScene extends Phaser.Scene {
   /** la historia de esta partida (se elige en el menú, nunca a mitad de juego) */
   private esc!: Escenario;
   private keys!: ReturnType<typeof bindKeys>;
-  private unsub?: () => void;
+  private bajas: (() => void)[] = [];
   private pour = new PourDetector();
+  private pausa?: PantallaPausa;
+  /** hasta cuándo se ignoran las acciones después de una pausa (performance.now) */
+  private ignorarHasta = 0;
+  /** lo que muestra el celular con la partida terminada (se repone al volver de una pausa) */
+  private finCelu?: () => void;
 
   // layout
   private W = 0;
@@ -126,6 +134,10 @@ export class DeskScene extends Phaser.Scene {
     this.hintAcc = 0;
     this.lastTalkSfx = 0;
     this.estabaBloqueado = true;
+    this.pausa = undefined;
+    this.ignorarHasta = 0;
+    this.finCelu = undefined;
+    this.tweens.resumeAll();
     this.cameras.main.setBackgroundColor(COL.ink);
 
     // --- layout ---
@@ -211,12 +223,22 @@ export class DeskScene extends Phaser.Scene {
 
     // --- entrada ---
     this.keys = bindKeys(this, this.inp);
-    this.unsub = this.inp.onAccion((a) => this.onAccion(a));
-    // Enter y Esc, como en los menús, pero solo con la partida terminada
-    this.input.keyboard!.on('keydown-ENTER', (e: KeyboardEvent) => !e.repeat && this.conv.ended && this.onAccion('sellar'));
-    this.input.keyboard!.on('keydown-ESC', (e: KeyboardEvent) => !e.repeat && this.pantalla && this.onAccion('rechazar'));
+    this.bajas = [
+      this.inp.onAccion((a) => this.onAccion(a)),
+      this.inp.onPausa(() => this.alternarPausa()),
+      this.inp.onConexion((c) => this.onConexion(c)),
+    ];
+    const tecla = (nombre: string, fn: () => void) => this.input.keyboard!.on(`keydown-${nombre}`, (e: KeyboardEvent) => !e.repeat && fn());
+    // Enter, como en los menús, en la pausa y con la partida terminada
+    tecla('ENTER', () => (this.pausa || this.conv.ended) && this.onAccion('sellar'));
+    // Esc: en la pantalla de puntaje es "rechazar"; durante la partida, como P, pausa y sigue
+    tecla('ESC', () => (this.pantalla && !this.pausa ? this.onAccion('rechazar') : this.alternarPausa()));
+    tecla('P', () => this.alternarPausa());
+    tecla('LEFT', () => this.pausa?.mover(-1));
+    tecla('RIGHT', () => this.pausa?.mover(1));
     this.events.once('shutdown', () => {
-      this.unsub?.();
+      this.bajas.forEach((baja) => baja());
+      this.pausa = undefined;
       this.lineas = []; // la voz que se corte ahora ya no tiene a quién actualizar
       this.conv.detener();
     });
@@ -238,6 +260,49 @@ export class DeskScene extends Phaser.Scene {
     this.events.once('update', () => this.conv.newGame());
   }
 
+  // --- pausa -------------------------------------------------------------
+
+  /** @param pedida false cuando se pausa sola porque se cortó el celular */
+  private pausar(pedida: boolean) {
+    if (this.pausa) return;
+    this.conv.pausar();
+    cancelar(); // también la narración del final
+    this.tweens.pauseAll();
+    this.pausa = new PantallaPausa(this, this.inp, pedida, (e) => this.salirDePausa(e));
+  }
+
+  private salirDePausa(e: Eleccion) {
+    if (e === 'menu') return void this.scene.start('menu', {});
+    this.pausa?.destroy();
+    this.pausa = undefined;
+    this.tweens.resumeAll();
+    this.ignorarHasta = performance.now() + TRAS_PAUSA_MS;
+    // el consejo espera: primero se repite la línea que la pausa cortó
+    this.hintAcc = -0.4;
+    this.pour.rearmar(); // un celular que quedó inclinado eligiendo no sirve ni derrama
+    // las flechas que eligieron la opción no tienen que cambiar también una letra de las iniciales
+    for (const k of [this.keys.LEFT, this.keys.RIGHT]) Phaser.Input.Keyboard.JustDown(k);
+    this.inp.calibrate();
+    this.finCelu?.();
+    this.conv.seguir();
+  }
+
+  /** P, Esc o el botón PAUSA del celular. Con la partida terminada no hay nada que pausar. */
+  private alternarPausa() {
+    if (this.pausa) this.salirDePausa('seguir');
+    else if (!this.conv.ended) {
+      sfx('paso');
+      this.pausar(true);
+    }
+  }
+
+  private onConexion(conectado: boolean) {
+    if (this.pausa) this.pausa.conexion(conectado);
+    else if (!conectado) this.pausar(false);
+    // volvió mientras se seguía con teclado: un momento para acomodarlo
+    else this.pour.rearmar();
+  }
+
   // --- eventos de la conversación ---------------------------------------
 
   private onTramo(i: number) {
@@ -246,6 +311,7 @@ export class DeskScene extends Phaser.Scene {
     this.pantalla?.destroy();
     this.pantalla = undefined;
     this.finStats = undefined;
+    this.finCelu = undefined;
     this.tramoT = 0;
     const { casos, textos } = this.esc;
     const c = casos[i];
@@ -373,6 +439,8 @@ export class DeskScene extends Phaser.Scene {
   }
 
   private onAccion(a: Accion) {
+    if (this.pausa) return this.pausa.accion(a);
+    if (performance.now() < this.ignorarHasta) return;
     if (this.pantalla) {
       this.pantalla.accion(a);
       return;
@@ -386,6 +454,7 @@ export class DeskScene extends Phaser.Scene {
       this.overlay = undefined;
       this.pantalla = new PantallaPuntaje(this, this.finStats, calcularPuntaje(this.finStats), (salida) => {
         sfx(salida === 'otra' ? 'sellar' : 'rechazar');
+        this.finCelu = undefined;
         if (salida === 'otra') this.conv.newGame();
         else this.scene.start('menu', {});
       });
@@ -415,7 +484,11 @@ export class DeskScene extends Phaser.Scene {
     const t3 = this.add.text(W / 2, H * 0.72, stats, { fontFamily: FONT, fontSize: '24px', color: COL.dim, wordWrap: { width: W * 0.9 }, align: 'center' }).setOrigin(0.5);
     const t4 = this.add.text(W / 2, H * 0.84, fijos().anotar, { fontFamily: FONT, fontSize: '24px', color: COL.amber }).setOrigin(0.5);
     this.overlay = this.add.container(0, 0, [dim, t2, t3, t4, this.estampar(fin.titulo.toUpperCase(), fin.color, W / 2, H * 0.22)]).setDepth(20);
-    phone.say(fin.titulo.toUpperCase(), 'Golpeá hacia abajo para anotar tu puntaje', r === 'bueno' || r === 'justo' ? 'ok' : 'warn');
+    this.finCelu = () => {
+      // desde la pantalla de puntaje el texto del celular lo pone el bucle
+      if (!this.pantalla) phone.say(fin.titulo.toUpperCase(), 'Golpeá hacia abajo para anotar tu puntaje', r === 'bueno' || r === 'justo' ? 'ok' : 'warn');
+    };
+    this.finCelu();
     // en modo chicos el final también se narra: el chico no tiene por qué leerlo
     if (modoChicos()) void hablar(`${fin.titulo}. ${fin.texto}`, 'narrador');
   }
@@ -472,6 +545,7 @@ export class DeskScene extends Phaser.Scene {
   // --- bucle -------------------------------------------------------------
 
   update(_t: number, dtMs: number) {
+    if (this.pausa) return this.pausa.update(dtMs);
     const dt = dtMs / 1000;
     const inp = this.inp;
     const c = this.conv;
