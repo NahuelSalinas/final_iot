@@ -6,13 +6,17 @@
     <title>Mesa de Entradas · Control</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
     <style>
       :root { color-scheme: dark; --ink:#1b1a2e; --cream:#f4e9c8; --amber:#e0a030; --red:#c2452d; --green:#6aa84f; }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
       html, body { margin: 0; height: 100%; background: var(--ink); color: var(--cream); font-family: 'VT323', ui-monospace, Menlo, monospace; font-size: 22px; overscroll-behavior: none; }
       main { height: 100%; display: flex; flex-direction: column; gap: 14px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
-      h1 { font-size: 26px; margin: 0; text-align: center; color: var(--amber); letter-spacing: 1px; }
+      h1 { font-family: 'Press Start 2P', 'VT323', monospace; font-size: 15px; line-height: 1.5; margin: 0; text-align: center; color: var(--amber); }
+      /* destello a pantalla completa al confirmar un gesto: iOS no vibra */
+      #flash { position: fixed; inset: 0; pointer-events: none; background: #b9e0a5; opacity: 0; z-index: 5; }
+      #flash.on { animation: destello .45s ease-out; }
+      @keyframes destello { 0% { opacity: .6; } 100% { opacity: 0; } }
       #room { text-align: center; opacity: .75; margin: 0; }
       .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
       button { font: inherit; border: 3px solid var(--cream); background: #2a2848; color: var(--cream); border-radius: 0; padding: 14px 10px; }
@@ -23,7 +27,7 @@
       #panel { flex: 1; display: flex; flex-direction: column; border: 3px solid #3b3a5c; background: #12111f; padding: 14px; text-align: center; justify-content: center; gap: 8px; transition: background .15s, border-color .15s; }
       #panel.ok { border-color: var(--green); background: #1d2c1d; }
       #panel.warn { border-color: var(--amber); background: #2c2414; }
-      #title { font-size: 44px; line-height: 1; color: var(--amber); }
+      #title { font-family: 'Press Start 2P', 'VT323', monospace; font-size: 18px; line-height: 1.5; color: var(--amber); overflow-wrap: anywhere; }
       #panel.ok #title { color: #b9e0a5; }
       #sub { font-size: 24px; opacity: .85; }
       #did { height: 34px; font-size: 30px; color: var(--green); }
@@ -36,6 +40,7 @@
       small { opacity: .55; text-align: center; display: block; font-size: 18px; }
       #status { text-align: center; min-height: 1.2em; opacity: .85; font-size: 20px; }
       #dbg { font-size: 15px; opacity: .45; text-align: center; white-space: pre; }
+      #grid .sellar span, #grid .rechazar span { font-size: 28px; line-height: 1; display: block; }
     </style>
   </head>
   <body>
@@ -55,8 +60,8 @@
         <div id="grid">
           <button data-a="mate">SERVIR MATE</button>
           <button data-a="papelito">PAPELITO</button>
-          <button data-a="sellar" class="sellar">SELLAR</button>
-          <button data-a="rechazar" class="rechazar">RECHAZAR</button>
+          <button data-a="sellar" class="sellar"><span aria-hidden="true">✓</span>SELLAR</button>
+          <button data-a="rechazar" class="rechazar"><span aria-hidden="true">✗</span>RECHAZAR</button>
         </div>
         <small>Los botones son por si un gesto no sale.</small>
         <div id="extra">
@@ -65,8 +70,9 @@
         </div>
       </section>
       <p id="status"></p>
-      <div id="dbg"></div>
+      <div id="dbg" class="hidden"></div>
     </main>
+    <div id="flash" aria-hidden="true"></div>
     <script type="module" src="/src/controller/main.ts"></script>
   </body>
 </html>

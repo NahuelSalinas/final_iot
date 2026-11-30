@@ -349,3 +349,18 @@ Reglas del contenido:
 - **Ensayar antes de la demo:** cortar el WiFi **del celular** y volver a prenderlo, y repetir con el de la PC. La reconexión necesita internet (PeerJS en la nube), no solo la red local. Si el corte es corto, la misma conexión puede revivir sola.
 - **Fuera de alcance:** en la capacitación y la historia no hay pausa automática (no corre el reloj; Esc vuelve al menú). En el menú, un corte sigue llevando al título, y al reconectar se entra solo al menú.
 - **README:** falta contar la pausa, el latido y P/Esc (Sprint 9).
+
+### Sprint 8 (hecho)
+
+- **Archivos:** `controller.html` y `src/controller/main.ts`. Pausa, latido y reconexión no se tocaron.
+- **Hecho:** `#dbg` (inclinación) oculto salvo con `?debug`. SELLAR y RECHAZAR llevan ✓ y ✗. Destello de pantalla completa (`#flash`, verde claro, 0,45 s) al llegar cada `did`, con `navigator.vibrate(30)` donde exista. Título y encabezado en Press Start 2P, resto en VT323, como en la PC.
+- **Textos de servir:** "SERVIR MATE", "SERVIR LATA" y "DAR CROQUETAS" entran en una línea a 360 px (DAR CROQUETAS mide 125 px de 137 disponibles). Los nombres salen de `nelly.ts`, `casaviva.ts` y `veterinaria.ts`.
+- **Probado:** `npm run build`; `dev-http` con la PC en otra pestaña y `controller.html?r=` a 360×640, conectado, con captura. Tecla T en la PC: el celular recibió `✔ SELLO` y el destello se disparó (1 vez). Las etiquetas se probaron cambiando el texto del botón a mano, no cambiando de historia en la PC.
+- **Para probar en el navegador de prueba:** `DeviceMotionEvent.requestPermission` y `DeviceOrientationEvent.requestPermission` tienen que devolver `'granted'` (stub), si no el CONECTAR da "Sin permiso de sensores".
+- **No probado:**
+  - Celular real: iOS (el destello es lo que da la confirmación) y Android (vibración).
+  - Cambiar de historia en la PC y ver el texto llegar por `recurso` en el celular (CasaViva y Veterinaria).
+  - `?debug` en el celular (se ve el texto con la clase `hidden` quitada, sin captura).
+  - La fuente Press Start 2P sale de Google Fonts; sin internet cae a VT323 y a monoespaciada.
+  - Ninguna captura del destello: solo se comprobó que la clase `on` se agrega.
+  - Los `navigator.vibrate` bloqueados en la consola del panel son del gesto de usuario, no del código.

@@ -23,6 +23,8 @@ const titleEl = $('title');
 const subEl = $('sub');
 const didEl = $('did');
 const mateBtn = document.querySelector<HTMLButtonElement>('#grid button[data-a="mate"]')!;
+const flashEl = $('flash');
+const DEBUG = new URLSearchParams(location.search).has('debug');
 
 const room = (new URLSearchParams(location.search).get('r') ?? '').toUpperCase();
 roomEl.textContent = room ? `Sala ${room}` : 'Falta el código de sala. Escaneá el QR de la pantalla.';
@@ -107,6 +109,13 @@ function startStreaming() {
   }, 1000 / SEND_HZ);
 }
 
+/** Destello de pantalla completa: iOS no vibra, así que el gesto confirmado se ve igual. */
+function destello() {
+  flashEl.classList.remove('on');
+  void flashEl.offsetWidth; // reinicia la animación si llega otra confirmación seguida
+  flashEl.classList.add('on');
+}
+
 /** Mensajes de la PC: instrucción actual, confirmación de gesto, vibración y nombre del botón de servir. */
 function onHost(m: HostMsg) {
   if (m.t === 'say') {
@@ -117,6 +126,8 @@ function onHost(m: HostMsg) {
     didEl.textContent = `✔ ${m.label}`;
     clearTimeout(didTimer);
     didTimer = window.setTimeout(() => (didEl.textContent = ''), 900);
+    destello();
+    navigator.vibrate?.(30);
   } else if (m.t === 'recurso') {
     mateBtn.textContent = m.boton;
   } else if (m.t === 'buzz') {
@@ -244,6 +255,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && (!wakeLock || wakeLock.released)) void keepAwake();
 });
 
-setInterval(() => {
-  dbgEl.textContent = `inclinación ${last.g.toFixed(0)}°`;
-}, 200);
+// texto de depuración: solo con ?debug
+if (DEBUG) {
+  dbgEl.classList.remove('hidden');
+  setInterval(() => {
+    dbgEl.textContent = `inclinación ${last.g.toFixed(0)}°`;
+  }, 200);
+}
