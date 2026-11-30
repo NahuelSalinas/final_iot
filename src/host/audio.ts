@@ -22,6 +22,10 @@ export function setMuted(m: boolean) {
   muted = m;
 }
 
+export function isMuted() {
+  return muted;
+}
+
 interface Tono {
   f: number;
   t?: number; // inicio relativo en segundos

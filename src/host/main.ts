@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import QRCode from 'qrcode';
 import { makeRoomCode } from '../shared/protocol';
-import { unlockAudio } from './audio';
+import { isMuted, setMuted, unlockAudio } from './audio';
 import { BootScene } from './boot';
 import { GestureDetector } from './gestures';
 import { GESTO_A_ACCION, InputState } from './input';
@@ -9,6 +9,7 @@ import { IntroScene } from './intro';
 import { startHost } from './net';
 import { phone } from './phone';
 import { DeskScene } from './scene';
+import { activa as vozActiva, hablar, hayVoces, setVoz } from './voz';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -27,6 +28,39 @@ $('url').textContent = url;
 
 // El navegador solo habilita el audio tras un gesto del usuario en esta ventana.
 for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, unlockAudio);
+
+if (params.get('voz') === '0') setVoz(false);
+if (params.get('sonido') === '0') setMuted(true);
+
+$('audio').addEventListener('click', (e) => {
+  const boton = e.currentTarget as HTMLButtonElement;
+  unlockAudio();
+  // la primera frase "despierta" speechSynthesis y de paso sirve para probar el parlante
+  void hablar('Voces activadas.', 'narrador');
+  boton.textContent = !vozActiva ? '✔ Sonido activado (voces apagadas: tecla V)' : hayVoces() ? '✔ Sonido y voces activados' : '✔ Sonido activado (no hay voces en español)';
+  boton.blur();
+});
+
+let avisoT: number | undefined;
+function aviso(msg: string) {
+  $('aviso').textContent = msg;
+  $('aviso').classList.add('visible');
+  clearTimeout(avisoT);
+  avisoT = window.setTimeout(() => $('aviso').classList.remove('visible'), 1800);
+}
+
+// V: voces · S: efectos de sonido
+window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tecla = e.key.toLowerCase();
+  if (tecla === 'v') {
+    setVoz(!vozActiva);
+    aviso(vozActiva ? 'VOCES: SÍ' : 'VOCES: NO');
+  } else if (tecla === 's') {
+    setMuted(!isMuted());
+    aviso(isMuted() ? 'SONIDO: NO' : 'SONIDO: SÍ');
+  }
+});
 
 let game: Phaser.Game | undefined;
 

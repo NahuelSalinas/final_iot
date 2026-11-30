@@ -5,6 +5,7 @@ import { CASOS_CLIENTE, RELOJ, type FinalKey } from './casos';
 import { MARCAS, MotorGuion } from './guion';
 import { GUION_NELLY } from './guiones/nelly';
 import type { Sfx } from './audio';
+import { cancelar, type Rol } from './voz';
 
 export type Quien = 'gerardo' | 'tomas';
 export type Tono = 'info' | 'ok' | 'warn';
@@ -13,6 +14,8 @@ export interface Hooks {
   /** `final` es false mientras el texto llega en streaming. `revela` marca la línea donde Gerardo dijo el dato. */
   speak(who: Quien, text: string, final: boolean, revela?: boolean): void;
   thinking(who: Quien): void;
+  /** Dice el texto en voz alta; se cumple al terminar de sonar (enseguida si no hay voz). */
+  voz(rol: Rol, text: string): Promise<void>;
   planilla(text: string | null, status: 'pendiente' | 'ok' | 'mal'): void;
   tramo(i: number): void;
   toast(msg: string, tono?: Tono): void;
@@ -105,6 +108,7 @@ export class Conversation {
   }
 
   start(tramo: number) {
+    cancelar();
     this.runId++;
     this.ended = false;
     this.tramo = tramo;
@@ -217,30 +221,37 @@ export class Conversation {
     const caso = CASOS_CLIENTE[this.tramo];
     this.h.tramo(this.tramo);
     this.say('tomas', caso.apertura);
-    await this.leer(caso.apertura);
+    await this.leer('tomas', caso.apertura);
     if (id === this.runId) this.arrancando = false;
 
     while (this.alive(id)) {
       const g = await this.turn('gerardo', id);
       if (!this.alive(id)) return;
-      await this.leer(g);
+      await this.leer('gerardo', g);
 
       const t = await this.turn('tomas', id);
       if (!this.alive(id)) return;
-      await this.leer(t);
+      await this.leer('tomas', t);
 
       if (this.pendingAnota) {
         const anotado = this.pendingAnota;
         this.planillaAbierta = true;
         this.h.planilla(anotado, 'pendiente');
         this.h.fx('paso');
-        const d = await new Promise<Decision>((r) => {
+        const decision = new Promise<Decision>((r) => {
           this.awaitingDecision = true;
           this.decide = r;
         });
+        // el narrador lee la planilla; se puede decidir sin esperar a que termine
+        this.reading = true;
+        void this.h.voz('narrador', `Tomás anotó: ${anotado}. ¿Sellás o rechazás?`).then(() => {
+          if (this.alive(id)) this.reading = false;
+        });
+        const d = await decision;
         this.awaitingDecision = false;
         this.decide = undefined;
         if (!this.alive(id)) return;
+        cancelar();
 
         const ok = await this.verificar(anotado);
         if (d === 'sellar' && ok) return void (await this.avanzar(id, anotado));
@@ -294,10 +305,10 @@ export class Conversation {
     else this.finish(this.relacion >= 50 ? 'bueno' : 'justo');
   }
 
-  /** Pausa para que el texto se escriba y se pueda leer. */
-  private async leer(text: string) {
+  /** Pausa para que la línea suene y se pueda leer: el turno siguiente espera a las dos cosas. */
+  private async leer(who: Quien, text: string) {
     this.reading = true;
-    await sleep(readTime(text));
+    await Promise.all([this.h.voz(who, text), sleep(readTime(text))]);
     this.reading = false;
   }
 
@@ -380,6 +391,7 @@ export class Conversation {
   private finish(r: FinalKey) {
     if (this.ended) return;
     this.ended = true;
+    cancelar();
     this.decide?.('rechazar');
     this.h.fx(r === 'bueno' || r === 'justo' ? 'ganar' : 'perder');
     this.h.end(r);

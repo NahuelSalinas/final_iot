@@ -9,6 +9,7 @@ import { PantallaPuntaje } from './puntaje';
 import { calcularPuntaje, type Stats } from '../shared/score';
 import { phone } from './phone';
 import { ACCION_LABEL, bindKeys, COL, FONT, FONT_TITLE, fitText, tiltFromKeys } from './ui';
+import { hablar, vozLista, type Rol } from './voz';
 
 interface Linea {
   who: Quien;
@@ -18,6 +19,19 @@ interface Linea {
   /** caracteres ya escritos en pantalla (efecto máquina de escribir) */
   shown: number;
   obj: Phaser.GameObjects.Text;
+  /** presente mientras la voz dice esta línea */
+  habla?: Habla;
+}
+
+/** Cómo va la voz de una línea (tiempos en ms del reloj de la escena). */
+interface Habla {
+  pedido: number;
+  /** cuándo empezó a sonar; 0 mientras no arranca */
+  desde: number;
+  /** última palabra anunciada por onboundary */
+  palabra: number;
+  /** carácter donde termina esa palabra */
+  hasta: number;
 }
 
 const NOMBRE: Record<Quien, string> = { gerardo: 'GERARDO', tomas: 'TOMÁS' };
@@ -25,6 +39,11 @@ const COLOR: Record<Quien, string> = { gerardo: COL.gerardo, tomas: COL.tomas };
 /** Por debajo de esta atención Tomás pregunta mal (es el mismo umbral del prompt). */
 const CLARIDAD_OK = 55;
 const TONO_COLOR: Record<Tono, string> = { info: COL.cream, ok: COL.greenLight, warn: '#f0b0a0' };
+// sincronización con la voz (ms)
+const ESPERA_VOZ = 1500; // lo que el texto aguanta a que la voz arranque
+const ESPERA_PALABRA = 600; // y, ya sonando, a que llegue el primer onboundary
+const SIN_PALABRAS = 2000; // sin onboundary en este lapso, se avanza por caracteres
+const BOCA_ABIERTA = 160;
 
 /**
  * La ventanilla. De arriba abajo: panel de estado, escenario, consejo del momento y cuadro de diálogo.
@@ -177,6 +196,7 @@ export class DeskScene extends Phaser.Scene {
     this.conv = new Conversation({
       speak: (who, text, final, revela) => this.onSpeak(who, text, final, revela),
       thinking: (who) => this.onThinking(who),
+      voz: (rol, text) => this.onVoz(rol, text),
       planilla: (text, status) => this.onPlanilla(text, status),
       tramo: (i) => this.onTramo(i),
       toast: (msg, tono) => this.showToast(msg, tono),
@@ -233,6 +253,31 @@ export class DeskScene extends Phaser.Scene {
     l.revela = revela;
     if (l.shown === Infinity && l.text !== '…') l.shown = 0; // la línea pasó de "…" a texto real
     this.refreshLines();
+  }
+
+  /** Dice una línea en voz alta. Si es la última del diálogo, el texto y la boca la siguen. */
+  private onVoz(rol: Rol, text: string): Promise<void> {
+    if (!vozLista()) return Promise.resolve();
+    const ultima = this.lineas[this.lineas.length - 1];
+    const l = ultima?.who === rol && ultima.text === text ? ultima : undefined;
+    const habla: Habla = { pedido: this.time.now, desde: 0, palabra: -Infinity, hasta: 0 };
+    if (l) l.habla = habla;
+    const arranca = () => void (habla.desde ||= this.time.now);
+    const palabra = (i: number) => {
+      arranca();
+      habla.palabra = this.time.now;
+      const largo = text.slice(i).search(/\s/);
+      habla.hasta = largo < 0 ? text.length : i + largo;
+    };
+    return hablar(text, rol, palabra, arranca).then(() => {
+      if (!l || l.habla !== habla) return;
+      l.habla = undefined;
+      // si llegó a sonar, la línea queda completa; si la voz falló, sigue la máquina de escribir
+      if (habla.desde && this.lineas.includes(l)) {
+        l.shown = l.text.length;
+        this.refreshLines();
+      }
+    });
   }
 
   /** Apila las líneas desde abajo; las que no entran se ocultan. Las viejas se atenúan. */
@@ -373,22 +418,39 @@ export class DeskScene extends Phaser.Scene {
     this.estabaBloqueado = c.bloqueado;
     c.tick(dt);
 
-    // personajes: expresión según el estado de juego
-    // escritura de la última línea, a velocidad de lectura
+    // escritura de la última línea: sigue a la voz palabra por palabra o va a velocidad de lectura
+    const ahora = this.time.now;
     const ultima = this.lineas[this.lineas.length - 1];
+    const habla = ultima?.habla;
     const escribiendo = !!ultima && ultima.text !== '…' && ultima.shown < ultima.text.length;
     if (escribiendo) {
+      let tope = ultima.text.length;
+      let cps = CPS;
+      if (habla && ahora - habla.palabra < SIN_PALABRAS) {
+        tope = habla.hasta;
+        cps = CPS * 2;
+      } else if (habla && ahora < (habla.desde ? habla.desde + ESPERA_PALABRA : habla.pedido + ESPERA_VOZ)) {
+        tope = 0; // la voz todavía no arrancó, o falta ver si avisa las palabras
+      }
       const antes = Math.floor(ultima.shown);
-      ultima.shown = Math.min(ultima.text.length, ultima.shown + CPS * dt);
+      ultima.shown = Math.max(ultima.shown, Math.min(tope, ultima.shown + cps * dt));
       if (Math.floor(ultima.shown) !== antes) {
         this.refreshLines();
-        if (this.time.now - this.lastTalkSfx > 70) {
-          this.lastTalkSfx = this.time.now;
+        if (!vozLista() && ahora - this.lastTalkSfx > 70) {
+          this.lastTalkSfx = ahora;
           sfx('hablar');
         }
       }
     }
-    const hablando = (q: Quien) => escribiendo && ultima.who === q && Math.floor(this.time.now / 120) % 2 === 0;
+    // la boca se abre con cada palabra; si la voz no las avisa (o no hay voz), aletea
+    const aleteo = Math.floor(ahora / 120) % 2 === 0;
+    const hablando = (q: Quien) => {
+      if (ultima?.who !== q) return false;
+      if (!habla) return escribiendo && aleteo;
+      if (ahora - habla.palabra < SIN_PALABRAS) return ahora - habla.palabra < BOCA_ABIERTA;
+      return habla.desde > 0 && aleteo;
+    };
+    // personajes: expresión según el estado de juego
     const eG: Estado = { animo: c.patience < 30 ? 1 : c.mate > 0 ? 2 : 0, boca: hablando('gerardo') ? 1 : 0 };
     const eT: Estado = { animo: c.claridad < CLARIDAD_OK ? 1 : 0, boca: hablando('tomas') ? 1 : 0 };
     this.gerardoImg.setTexture(personaKey('gerardo', eG));
