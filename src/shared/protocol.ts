@@ -14,7 +14,9 @@ export type CtrlMsg =
 export type HostMsg =
   | { t: 'say'; title: string; sub?: string; tone?: 'info' | 'ok' | 'warn' }
   | { t: 'buzz'; ms: number }
-  | { t: 'did'; label: string };
+  | { t: 'did'; label: string }
+  /** texto del botón de servir según la historia ("SERVIR MATE") */
+  | { t: 'recurso'; boton: string };
 
 /** Canal no fiable y desordenado: flujo de sensores, el último paquete reemplaza al anterior. */
 export interface SensorPacket {

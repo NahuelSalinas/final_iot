@@ -4,6 +4,7 @@ import type { HostMsg } from '../shared/protocol';
 let sender: (m: HostMsg) => void = () => {};
 let lastKey = '';
 let lastSay: HostMsg | null = null;
+let lastRecurso: HostMsg | null = null;
 
 export const phone = {
   setSender(fn: (m: HostMsg) => void) {
@@ -18,8 +19,14 @@ export const phone = {
     lastSay = { t: 'say', title, sub, tone };
     sender(lastSay);
   },
-  /** Reenvía la última instrucción: sirve cuando el celular se conecta tarde o se reconecta. */
+  /** Nombre del botón de servir, que cambia con la historia. */
+  recurso(boton: string) {
+    lastRecurso = { t: 'recurso', boton };
+    sender(lastRecurso);
+  },
+  /** Reenvía el estado actual: sirve cuando el celular se conecta tarde o se reconecta. */
   resend() {
+    if (lastRecurso) sender(lastRecurso);
     if (lastSay) sender(lastSay);
   },
   buzz(ms = 40) {

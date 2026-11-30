@@ -22,7 +22,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const sql = db();
   if (!sql) return res.status(503).json({ error: 'ranking no configurado' });
 
-  const b = (req.body ?? {}) as { iniciales?: unknown; stats?: Partial<Stats> };
+  const b = (req.body ?? {}) as { iniciales?: unknown; stats?: Partial<Stats>; escenario?: unknown };
   const s = b.stats;
   if (!s || !FINAL_IDS.includes(s.final as FinalId)) return res.status(400).json({ error: 'bad request' });
 
@@ -46,6 +46,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const limpias = (typeof b.iniciales === 'string' ? b.iniciales : '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3).padEnd(3, 'A');
   const iniciales = VEDADAS.has(limpias) ? '***' : limpias;
   const puntaje = calcularPuntaje(stats);
+  // Qué historia se jugó: no se guarda (el ranking es global), solo viaja en el aviso.
+  const escenario = typeof b.escenario === 'string' && /^[a-z0-9-]{1,32}$/.test(b.escenario) ? b.escenario : 'nelly';
 
   try {
     await sql`
@@ -56,7 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const posicion = (n as number) + 1;
     const top = (await sql`SELECT iniciales, puntaje, final, tramos FROM partidas ORDER BY puntaje DESC, creado ASC LIMIT 10`) as FilaRanking[];
 
-    if (posicion <= TOP_AVISO) await avisarMake({ iniciales, puntaje, posicion, final: TITULO[stats.final], tramos: stats.tramos, segundos: stats.segundos, esRecord: posicion === 1 });
+    if (posicion <= TOP_AVISO) await avisarMake({ iniciales, puntaje, posicion, final: TITULO[stats.final], tramos: stats.tramos, segundos: stats.segundos, esRecord: posicion === 1, escenario });
     res.json({ puntaje, posicion, top });
   } catch {
     res.status(502).json({ error: 'base de datos no disponible' });

@@ -281,3 +281,33 @@ _(Cada sesión agrega acá lo que no pudo hacer, decisiones que afectan a los sp
 - **Probado** (`npm run build` y `dev-http`): con teclado, título, menú, ajustes (persisten al recargar), ranking, cómo se juega, rechazo y sello en la planilla hasta la ventanilla 2, final forzado → iniciales → tabla → menú → jugar de nuevo, omitir → otra vez, y reinicio a mitad de línea sin líneas sueltas. Con `controller.html` real en otra pestaña (WebRTC) e inclinación simulada: conectar lleva al menú, inclinar, histéresis y repetición, botones SELLAR y RECHAZAR, capacitación, partida, fin y vuelta al menú. Clic en el título y en las tarjetas. Pantallas de 800×600 y 1280×720.
 - **No probado:** celular físico (golpe y sacudida reales en el menú, escaneo del QR con cámara), nada se escuchó, Edge y Safari. El guardado se probó con `/api/score` **simulado en el navegador**: no se escribió en Neon ni se avisó por Make/Telegram (`guardarPartida` no cambió). El corte del celular en el menú se probó forzando `input.connected = false`.
 - **README:** sigue describiendo el lobby viejo y el botón "Jugar sin celular"; queda para el Sprint 9.
+
+### Sprint 4 (hecho)
+
+- **Archivos:** tipos en `src/host/escenarios/tipos.ts`, registro en `escenarios/index.ts` y Nelly entera (personajes, mate, textos, finales, tramos y guion) en `escenarios/nelly.ts`. Se borraron `casos.ts` y `guiones/`; `RELOJ` pasó a `reloj.ts`. La historia elegida sale de `escenarioActual()` (`ajustes.ts`).
+- **Selector:** Ajustes → HISTORIA (sellar pasa a la siguiente; se guarda en `localStorage`) y `?escenario=<id>` (vale solo para esa visita; un id desconocido se ignora). La historia (tarjetas) se ve una vez por escenario en cada sesión; la capacitación, una sola vez.
+
+**Cómo agregar una historia (Sprint 5):**
+
+1. Copiar `escenarios/nelly.ts` a `escenarios/<id>.ts`, cambiar el contenido y exportar el `Escenario`.
+2. Sumarlo a `ESCENARIOS` en `escenarios/index.ts`. No hay que tocar nada más; `npm run build` avisa si falta un campo.
+
+Reglas del contenido:
+
+- Exactamente **5** `casos` y 5 `guion.ventanillas`, en el mismo orden (el puntaje y `/api/score` cuentan con 5).
+- `id`: minúsculas, números y guiones. No poner `llm` (el LLM solo conoce Nelly; sin esa marca, `?llm=1` usa el guion).
+- `sabio` y `pasante` son los roles; en el guion y las reacciones siguen siendo las claves `gerardo*` y `tomas*`. El pasante tiene que ser **masculino**: el motor arma "<nombre> está perdido" y "lo anotó mal".
+- En cada tramo: `tomasPreciso` y `tomasPapelito` contienen la `clave`, `tomasVago` no; `gerardoSi` contiene el dato; ningún `errores` contiene una variante de `aceptar`. La apertura no cuenta como pregunta. Mínimo 6 frases por bolsa.
+- `reacciones.mate` y `.derrame` hablan del recurso nuevo. `recurso.dibujar` pinta en 18×26 con `rect()` de `art.ts`; `color` y `pajita` son los contadores de arriba.
+- `sprite` (`PersonaSpec`) se recolorea; las expresiones dependen del rol (sabio: ojeras y enojo; pasante: confusión). Para una sabia, `voz` reemplaza la voz del rol (ej. `{ prefer: [/Elena.*Argentin/i, /Paulina/i], pitch: 0.95, rate: 0.9 }`).
+- Nombres y `titulo` cortos; `textos.cartel` de unas 20 letras. Para CasaViva ("aplicar configuración") están `textos.planilla`, `textos.sellado` y `textos.rechazado`.
+- `textos.capacitacion` y `recurso.capacitacion` se escriben enteros: nombran personajes y recurso.
+
+**Igual en todas las historias:** el nombre del juego (título, menú, introducción y celular), el reloj de 11:00 a 13:00 (las tarjetas tienen que respetarlo), los nombres de las acciones (SELLAR, RECHAZAR, PAPELITO), el decorado (estantes, cuadro, radio, maceta) y el texto del celular antes de conectar ("tu mano en la ventanilla").
+
+- **Ranking global:** no se guarda la historia, así que el título y el menú nombran cada final como la historia elegida en ese momento. `ranking.html` y el aviso de Telegram siguen usando los títulos de Nelly; el payload de Make ahora lleva además `escenario`.
+- **Celular:** mensaje nuevo `{ t: 'recurso', boton }` (`protocol.ts`) para el texto del botón de servir.
+- **Probado:** `npm run build`; en Chrome headless contra `dev-http`, con teclas, una partida entera de Nelly y otra de un escenario de prueba (ya borrado): menú, selector, historia, capacitación, 5 tramos, sello mal, rechazo de algo correcto, derrame, los 4 finales, iniciales, tabla, otra vez y menú. Texturas de Nelly idénticas píxel por píxel a las anteriores, sus datos copiados sin cambios y 44 textos del código anterior vistos otra vez iguales en la partida (salvo la ayuda de AJUSTES, que ahora dice "Voces, sonido e historia."). `?escenario=`, `?llm=1` (con `/api/dialogue` simulado) y el botón del celular con `controller.html` real en otra pestaña.
+- **No probado:** `/api/score` y `/api/ranking` estaban simulados (no se escribió en Neon ni se avisó a Make, así que el campo `escenario` no se vio llegar); nada se escuchó; celular físico, Edge y Safari. Con una sola historia registrada, HISTORIA no tiene a cuál cambiar hasta el Sprint 5.
+- **README:** las rutas `casos.ts` y `guiones/` quedaron viejas; Sprint 9.
+- **Visto de paso (el código ya usaba esa fuente):** en Press Start 2P algunas mayúsculas con tilde salen como minúsculas ("TOMáS ANOTó" en la planilla).

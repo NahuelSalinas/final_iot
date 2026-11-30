@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { PAL, STAGE_H, STAGE_W, dibujarAgujas, personaKey, type Estado } from './art';
-import { RELOJ } from './casos';
+import { escenarioActual } from './ajustes';
+import { PAL, STAGE_H, STAGE_W, dibujarAgujas, personaKey, recursoKey, type Estado } from './art';
+import { RELOJ } from './reloj';
 
 /** Minutos de la oficina que pasan por segundo en el decorado: se tiene que notar que el reloj anda. */
 const MINUTOS_POR_SEGUNDO = 4;
@@ -16,12 +17,14 @@ interface Actor {
 }
 
 /**
- * La ventanilla como decorado vivo (título y menú): Gerardo y Tomás respiran y gesticulan y el reloj anda.
+ * La ventanilla como decorado vivo (título y menú): el sabio y el pasante respiran y gesticulan y el reloj anda.
+ * Si en Ajustes cambia la historia, cambian los personajes y el recurso en el acto.
  * La pared y el mostrador se extienden a los costados para cubrir cualquier forma de pantalla.
  */
 export class Oficina {
   private agujas: Phaser.GameObjects.Graphics;
   private actores: Record<Quien, Actor>;
+  private recurso: Phaser.GameObjects.Image;
   private t = 0;
   private proximo = 900;
 
@@ -52,7 +55,7 @@ export class Oficina {
     scene.add.image(sx, sy, 'bg').setOrigin(0).setScale(s);
     const persona = (quien: Quien, x: number): Actor => {
       const p = P(x, 108);
-      const img = scene.add.image(p.x, p.y, personaKey(quien, { animo: 0, boca: 0 })).setOrigin(0.5, 1).setScale(s * 1.35);
+      const img = scene.add.image(p.x, p.y, personaKey(escenarioActual().id, quien, { animo: 0, boca: 0 })).setOrigin(0.5, 1).setScale(s * 1.35);
       return { img, animo: 0, hasta: 0, charla: true };
     };
     this.actores = { tomas: persona('tomas', STAGE_W * 0.275), gerardo: persona('gerardo', STAGE_W * 0.725) };
@@ -61,7 +64,7 @@ export class Oficina {
     scene.tweens.add({ targets: this.actores.gerardo.img, y: P(0, STAGE_H * 0.76).y, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     scene.add.image(sx, sy, 'counter').setOrigin(0).setScale(s);
     const m = P(206, 112);
-    scene.add.image(m.x, m.y, 'mate').setOrigin(0.5, 0.86).setScale(s * 1.7);
+    this.recurso = scene.add.image(m.x, m.y, recursoKey(escenarioActual().id)).setOrigin(0.5, 0.86).setScale(s * 1.7);
     this.agujas = scene.add.graphics();
     this.update(0);
   }
@@ -72,11 +75,13 @@ export class Oficina {
       this.proximo = this.t + 1800 + Math.random() * 1800;
       this.gesto();
     }
+    const { id } = escenarioActual();
+    this.recurso.setTexture(recursoKey(id));
     (Object.keys(this.actores) as Quien[]).forEach((quien) => {
       const a = this.actores[quien];
       const activo = this.t < a.hasta;
       const boca = activo && (!a.charla || Math.floor(this.t / 130) % 2 === 0) ? 1 : 0;
-      a.img.setTexture(personaKey(quien, { animo: activo ? a.animo : 0, boca: a.animo === 1 && !a.charla ? 0 : boca }));
+      a.img.setTexture(personaKey(id, quien, { animo: activo ? a.animo : 0, boca: a.animo === 1 && !a.charla ? 0 : boca }));
     });
     const dia = RELOJ.cierreMin - RELOJ.inicioMin;
     const min = RELOJ.inicioMin + (((this.t / 1000) * MINUTOS_POR_SEGUNDO) % dia);

@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
 import type { Accion } from '../shared/protocol';
-import { STAGE_H, STAGE_W, dibujarAgujas, personaKey, type Estado } from './art';
+import { escenarioActual } from './ajustes';
+import { STAGE_H, STAGE_W, dibujarAgujas, personaKey, recursoKey, type Estado } from './art';
 import { sfx, type Sfx } from './audio';
-import { CASOS_CLIENTE, FINALES, RELOJ, type FinalKey } from './casos';
 import { Conversation, CPS, type Quien, type Tono } from './conversation';
+import type { Escenario } from './escenarios';
 import { PourDetector, type InputState } from './input';
 import { PantallaPuntaje } from './puntaje';
-import { calcularPuntaje, type Stats } from '../shared/score';
+import { calcularPuntaje, type FinalId, type Stats } from '../shared/score';
 import { phone } from './phone';
-import { ACCION_LABEL, bindKeys, COL, FONT, FONT_TITLE, fitText, fitWidth, tiltFromKeys } from './ui';
+import { RELOJ } from './reloj';
+import { bindKeys, COL, etiquetaAccion, FONT, FONT_TITLE, fitText, fitWidth, tiltFromKeys } from './ui';
 import { hablar, vozLista, type Rol } from './voz';
 
 interface Linea {
@@ -34,9 +36,7 @@ interface Habla {
   hasta: number;
 }
 
-const NOMBRE: Record<Quien, string> = { gerardo: 'GERARDO', tomas: 'TOMÁS' };
-const COLOR: Record<Quien, string> = { gerardo: COL.gerardo, tomas: COL.tomas };
-/** Por debajo de esta atención Tomás pregunta mal (es el mismo umbral del prompt). */
+/** Por debajo de esta atención el pasante pregunta mal (es el mismo umbral del prompt). */
 const CLARIDAD_OK = 55;
 const TONO_COLOR: Record<Tono, string> = { info: COL.cream, ok: COL.greenLight, warn: '#f0b0a0' };
 // sincronización con la voz (ms)
@@ -47,11 +47,13 @@ const BOCA_ABIERTA = 160;
 
 /**
  * La ventanilla. De arriba abajo: panel de estado, escenario, consejo del momento y cuadro de diálogo.
- * El jugador no habla: observa la charla entre Tomás y Gerardo e interviene con el celular.
+ * El jugador no habla: observa la charla entre el pasante y el sabio e interviene con el celular.
  */
 export class DeskScene extends Phaser.Scene {
   private inp!: InputState;
   private conv!: Conversation;
+  /** la historia de esta partida (se elige en el menú, nunca a mitad de juego) */
+  private esc!: Escenario;
   private keys!: ReturnType<typeof bindKeys>;
   private unsub?: () => void;
   private pour = new PourDetector();
@@ -104,6 +106,7 @@ export class DeskScene extends Phaser.Scene {
 
   create() {
     this.inp = this.registry.get('input') as InputState;
+    const esc = (this.esc = escenarioActual());
     const W = (this.W = this.scale.width);
     const H = (this.H = this.scale.height);
     // la escena se reusa cada vez que se vuelve del menú: nada puede quedar de la partida anterior
@@ -136,14 +139,15 @@ export class DeskScene extends Phaser.Scene {
     // --- escenario ---
     this.add.image(this.sx, this.sy, 'bg').setOrigin(0).setScale(s);
     const sign = P(160, 15.5);
-    this.add.text(sign.x, sign.y, 'MESA DE ENTRADAS', { fontFamily: FONT_TITLE, fontSize: `${Math.max(8, Math.round(5.2 * s))}px`, color: COL.amber }).setOrigin(0.5);
+    const cartel = this.add.text(sign.x, sign.y, esc.textos.cartel, { fontFamily: FONT_TITLE, color: COL.amber }).setOrigin(0.5);
+    fitWidth(cartel, 114 * s, Math.max(8, Math.round(5.2 * s)), 6);
     const t = P(88, 108);
     const g = P(232, 108);
-    this.tomasImg = this.add.image(t.x, t.y, personaKey('tomas', { animo: 0, boca: 0 })).setOrigin(0.5, 1).setScale(s * 1.35);
-    this.gerardoImg = this.add.image(g.x, g.y, personaKey('gerardo', { animo: 0, boca: 0 })).setOrigin(0.5, 1).setScale(s * 1.35);
+    this.tomasImg = this.add.image(t.x, t.y, personaKey(esc.id, 'tomas', { animo: 0, boca: 0 })).setOrigin(0.5, 1).setScale(s * 1.35);
+    this.gerardoImg = this.add.image(g.x, g.y, personaKey(esc.id, 'gerardo', { animo: 0, boca: 0 })).setOrigin(0.5, 1).setScale(s * 1.35);
     this.add.image(this.sx, this.sy, 'counter').setOrigin(0).setScale(s);
-    const m = P(206, 112); // el mate es para Gerardo: queda de su lado del mostrador
-    this.mateImg = this.add.image(m.x, m.y, 'mate').setOrigin(0.5, 0.86).setScale(s * 1.7);
+    const m = P(206, 112); // el mate (o el recurso de la historia) es para el sabio: queda de su lado
+    this.mateImg = this.add.image(m.x, m.y, recursoKey(esc.id)).setOrigin(0.5, 0.86).setScale(s * 1.7);
     this.fx = this.add.graphics().setDepth(5);
     this.hud = this.add.graphics().setDepth(6);
 
@@ -151,11 +155,13 @@ export class DeskScene extends Phaser.Scene {
     const f = (px: number) => `${Math.round(px)}px`;
     const small = Math.max(18, Math.min(24, W * 0.022));
     this.add.rectangle(W / 2, hudH / 2, W, hudH, 0x12111f).setDepth(5);
-    // cada indicador va del lado de su personaje: Tomás (atención, papelitos) a la izquierda, Gerardo (paciencia, mate) a la derecha
-    this.add.text(16, 6, 'ATENCIÓN DE TOMÁS', { fontFamily: FONT, fontSize: f(small), color: COL.tomas }).setDepth(6);
+    // cada indicador va del lado de su personaje: el pasante (atención, papelitos) a la izquierda, el sabio (paciencia, mate) a la derecha
+    const atencion = this.add.text(16, 6, `ATENCIÓN DE ${esc.pasante.nombre.toUpperCase()}`, { fontFamily: FONT, color: esc.pasante.color }).setDepth(6);
     this.papLabel = this.add.text(16, 56, 'PAPELITOS', { fontFamily: FONT, fontSize: f(small), color: COL.cream }).setDepth(6);
-    this.add.text(W - 16, 6, 'PACIENCIA DE GERARDO', { fontFamily: FONT, fontSize: f(small), color: COL.gerardo }).setOrigin(1, 0).setDepth(6);
-    this.mateLabel = this.add.text(W - 16, 56, 'MATE', { fontFamily: FONT, fontSize: f(small), color: COL.cream }).setOrigin(1, 0).setDepth(6);
+    const paciencia = this.add.text(W - 16, 6, `PACIENCIA DE ${esc.sabio.nombre.toUpperCase()}`, { fontFamily: FONT, color: esc.sabio.color }).setOrigin(1, 0).setDepth(6);
+    // un nombre largo no puede pisar el título del centro
+    for (const t of [atencion, paciencia]) fitWidth(t, Math.min(280, W * 0.3), Math.round(small));
+    this.mateLabel = this.add.text(W - 16, 56, esc.recurso.etiqueta, { fontFamily: FONT, fontSize: f(small), color: COL.cream }).setOrigin(1, 0).setDepth(6);
     this.tituloT = this.add.text(W / 2, 4, '', { fontFamily: FONT, fontSize: f(small), color: COL.cream }).setOrigin(0.5, 0).setDepth(6);
     this.relojT = this.add.text(W / 2, 26, '11:00', { fontFamily: FONT_TITLE, fontSize: f(Math.max(16, small * 1.15)), color: COL.amber }).setOrigin(0.5, 0).setDepth(6);
     this.add.text(W / 2, 62, 'cierra 13:00', { fontFamily: FONT, fontSize: f(small * 0.85), color: COL.dim }).setOrigin(0.5, 0).setDepth(6);
@@ -178,7 +184,7 @@ export class DeskScene extends Phaser.Scene {
 
     // --- planilla ---
     this.cardBg = this.add.graphics();
-    this.cardHead = this.add.text(0, 0, 'PLANILLA', { fontFamily: FONT_TITLE, fontSize: f(Math.max(10, small * 0.6)), color: COL.ink }).setOrigin(0.5, 0);
+    this.cardHead = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: f(Math.max(10, small * 0.6)), color: COL.ink }).setOrigin(0.5, 0);
     this.cardDato = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: f(Math.max(30, Math.min(46, W * 0.04))), color: COL.ink, align: 'center', wordWrap: { width: Math.min(520, W * 0.7) - 40 } }).setOrigin(0.5, 0);
     this.cardKeys = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: f(Math.max(18, Math.min(24, W * 0.022))), color: COL.ink, align: 'center', wordWrap: { width: Math.min(520, W * 0.7) - 40 } }).setOrigin(0.5, 0);
     this.card = this.add.container(W / 2, this.sy + STAGE_H * s * 0.34, [this.cardBg, this.cardHead, this.cardDato, this.cardKeys]).setDepth(7).setVisible(false);
@@ -207,16 +213,19 @@ export class DeskScene extends Phaser.Scene {
       this.conv.detener();
     });
 
-    this.conv = new Conversation({
-      speak: (who, text, final, revela) => this.onSpeak(who, text, final, revela),
-      thinking: (who) => this.onThinking(who),
-      voz: (rol, text) => this.onVoz(rol, text),
-      planilla: (text, status) => this.onPlanilla(text, status),
-      tramo: (i) => this.onTramo(i),
-      toast: (msg, tono) => this.showToast(msg, tono),
-      fx: (n: Sfx) => sfx(n),
-      end: (r) => this.showEnd(r),
-    });
+    this.conv = new Conversation(
+      {
+        speak: (who, text, final, revela) => this.onSpeak(who, text, final, revela),
+        thinking: (who) => this.onThinking(who),
+        voz: (rol, text) => this.onVoz(rol, text),
+        planilla: (text, status) => this.onPlanilla(text, status),
+        tramo: (i) => this.onTramo(i),
+        toast: (msg, tono) => this.showToast(msg, tono),
+        fx: (n: Sfx) => sfx(n),
+        end: (r) => this.showEnd(r),
+      },
+      esc,
+    );
     // en el primer cuadro y no acá: al volver a entrar, el reloj de la escena todavía marca la visita anterior
     this.events.once('update', () => this.conv.newGame());
   }
@@ -230,11 +239,13 @@ export class DeskScene extends Phaser.Scene {
     this.pantalla = undefined;
     this.finStats = undefined;
     this.tramoT = 0;
-    const c = CASOS_CLIENTE[i];
-    this.tituloT.setText(`VENTANILLA ${i + 1}/${CASOS_CLIENTE.length} · ${c.titulo.toUpperCase()}`);
+    const { casos, textos } = this.esc;
+    const c = casos[i];
+    const tramo = textos.tramo.toUpperCase();
+    this.tituloT.setText(`${tramo} ${i + 1}/${casos.length} · ${c.titulo.toUpperCase()}`);
     this.pedidoT.setText(`OBJETIVO: ${c.pedido}`);
     this.clearLines();
-    this.showBanner(`VENTANILLA ${i + 1}\n${c.titulo}`);
+    this.showBanner(`${tramo} ${i + 1}\n${c.titulo}`);
     sfx('paso');
   }
 
@@ -243,10 +254,14 @@ export class DeskScene extends Phaser.Scene {
     this.lineas = [];
   }
 
+  private personaje(who: Quien) {
+    return who === 'gerardo' ? this.esc.sabio : this.esc.pasante;
+  }
+
   private nuevaLinea(who: Quien): Linea {
     const size = Math.round(Math.max(22, Math.min(30, this.H * 0.04)));
     const obj = this.add
-      .text(20, 0, '', { fontFamily: FONT, fontSize: `${size}px`, color: COLOR[who], wordWrap: { width: this.W - 40 }, lineSpacing: 2 })
+      .text(20, 0, '', { fontFamily: FONT, fontSize: `${size}px`, color: this.personaje(who).color, wordWrap: { width: this.W - 40 }, lineSpacing: 2 })
       .setDepth(6);
     this.lineas.forEach((o) => (o.shown = Infinity)); // lo anterior queda completo
     const l: Linea = { who, text: '', final: false, revela: false, shown: 0, obj };
@@ -304,7 +319,7 @@ export class DeskScene extends Phaser.Scene {
       const l = this.lineas[i];
       const completa = l.shown >= l.text.length;
       const visible = completa ? l.text : l.text.slice(0, Math.floor(l.shown));
-      l.obj.setText(`${NOMBRE[l.who]}: ${visible}${completa && l.final && l.revela ? '  ★' : ''}`);
+      l.obj.setText(`${this.personaje(l.who).nombre.toUpperCase()}: ${visible}${completa && l.final && l.revela ? '  ★' : ''}`);
       y -= l.obj.height + 4;
       const fits = y >= top;
       l.obj.setPosition(20, y).setVisible(fits).setAlpha(i === this.lineas.length - 1 ? 1 : 0.55);
@@ -318,14 +333,15 @@ export class DeskScene extends Phaser.Scene {
     }
     const w = Math.min(520, this.W * 0.7);
     const color = { pendiente: 0xf2efe2, ok: 0xb9e0a5, mal: 0xf0b0a0 }[status];
-    this.cardHead.setText('PLANILLA · TOMÁS ANOTÓ');
+    const { textos, sabio, pasante } = this.esc;
+    this.cardHead.setText(`${textos.planilla} · ${pasante.nombre.toUpperCase()} ANOTÓ`);
     this.cardDato.setText(text);
     this.cardKeys.setText(
       status === 'pendiente'
-        ? '¿Coincide con lo que dijo Gerardo?\nSELLAR (golpe ↓) si está bien · RECHAZAR (sacudir) si no'
+        ? `¿Coincide con lo que dijo ${sabio.nombre}?\nSELLAR (golpe ↓) si está bien · RECHAZAR (sacudir) si no`
         : status === 'ok'
-          ? 'SELLADO ✔'
-          : 'RECHAZADO ✘',
+          ? `${textos.sellado} ✔`
+          : `${textos.rechazado} ✘`,
     );
     this.cardHead.setPosition(0, 14);
     this.cardDato.setPosition(0, 14 + this.cardHead.height + 10);
@@ -368,7 +384,7 @@ export class DeskScene extends Phaser.Scene {
       return;
     }
     if (this.conv.bloqueado && (a === 'mate' || a === 'papelito')) return;
-    phone.did(ACCION_LABEL[a]);
+    phone.did(etiquetaAccion(a));
     phone.buzz(a === 'sellar' ? 80 : 40);
     if (a === 'sellar' && this.conv.awaitingDecision) {
       sfx('sellar');
@@ -377,8 +393,9 @@ export class DeskScene extends Phaser.Scene {
     this.conv.accion(a);
   }
 
-  private showEnd(r: FinalKey) {
-    const fin = FINALES[r];
+  private showEnd(r: FinalId) {
+    const { finales, textos, sabio, casos } = this.esc;
+    const fin = finales[r];
     this.finStats = this.conv.stats(r);
     this.finAt = this.time.now;
     const { W, H } = this;
@@ -386,7 +403,7 @@ export class DeskScene extends Phaser.Scene {
     const t2 = this.add.text(W / 2, H * 0.5, fin.texto, { fontFamily: FONT, fontSize: `${Math.round(Math.max(24, Math.min(36, W * 0.03)))}px`, color: COL.cream, align: 'center', wordWrap: { width: W * 0.75 }, lineSpacing: 8 }).setOrigin(0.5);
     fitText(t2, W * 0.78, H * 0.3, Math.max(24, Math.min(36, W * 0.03)), 16);
     const puntaje = calcularPuntaje(this.finStats);
-    const stats = `Ventanillas: ${this.finStats.tramos}/${CASOS_CLIENTE.length}  ·  Relación con Gerardo: ${this.finStats.relacion}/100  ·  Puntaje: ${puntaje}`;
+    const stats = `${textos.tramos}: ${this.finStats.tramos}/${casos.length}  ·  Relación con ${sabio.nombre}: ${this.finStats.relacion}/100  ·  Puntaje: ${puntaje}`;
     const t3 = this.add.text(W / 2, H * 0.72, stats, { fontFamily: FONT, fontSize: '24px', color: COL.dim, wordWrap: { width: W * 0.9 }, align: 'center' }).setOrigin(0.5);
     const t4 = this.add.text(W / 2, H * 0.84, 'Golpeá hacia abajo (o tecla T / Espacio) para anotar tu puntaje', { fontFamily: FONT, fontSize: '24px', color: COL.amber }).setOrigin(0.5);
     this.overlay = this.add.container(0, 0, [dim, t2, t3, t4, this.estampar(fin.titulo.toUpperCase(), fin.color, W / 2, H * 0.22)]).setDepth(20);
@@ -428,14 +445,16 @@ export class DeskScene extends Phaser.Scene {
 
   private consejo(): { texto: string; celu: string; sub: string; tono: Tono } {
     const c = this.conv;
+    const { recurso, casos } = this.esc;
+    const sabio = this.esc.sabio.nombre;
+    const pasante = this.esc.pasante.nombre;
     if (c.awaitingDecision)
-      return { texto: 'DECIDÍ: ¿lo que anotó Tomás coincide con lo que dijo Gerardo?   SELLAR = golpe ↓   ·   RECHAZAR = sacudir', celu: 'SELLÁ O RECHAZÁ', sub: 'Golpe ↓ sella · sacudir rechaza', tono: 'warn' };
-    if (c.patience < 35 && c.cebadas > 0)
-      return { texto: 'Gerardo se está por ir. Servile un MATE: inclinalo entre 15° y 35° durante 1 segundo.', celu: 'SERVÍ MATE', sub: 'Inclinalo de costado, suave', tono: 'warn' };
+      return { texto: `DECIDÍ: ¿lo que anotó ${pasante} coincide con lo que dijo ${sabio}?   SELLAR = golpe ↓   ·   RECHAZAR = sacudir`, celu: 'SELLÁ O RECHAZÁ', sub: 'Golpe ↓ sella · sacudir rechaza', tono: 'warn' };
+    if (c.patience < 35 && c.cebadas > 0) return { texto: recurso.consejo, celu: recurso.celu, sub: 'Inclinalo de costado, suave', tono: 'warn' };
     if (c.claridad < CLARIDAD_OK && c.papelitos > 0)
-      return { texto: 'Tomás está perdido. Un PAPELITO lo encamina: empujá el celular hacia adelante.', celu: 'PAPELITO', sub: 'Empujalo hacia adelante', tono: 'info' };
-    if (this.tramoT < 14) return { texto: CASOS_CLIENTE[c.tramo].consejo, celu: 'ESCUCHÁ', sub: 'Mirá la pantalla', tono: 'info' };
-    return { texto: 'Escuchá: cuando Gerardo diga el dato (★), Tomás lo va a anotar. Ahí decidís.', celu: 'ESCUCHÁ', sub: 'Mirá la pantalla', tono: 'info' };
+      return { texto: `${pasante} está perdido. Un PAPELITO lo encamina: empujá el celular hacia adelante.`, celu: 'PAPELITO', sub: 'Empujalo hacia adelante', tono: 'info' };
+    if (this.tramoT < 14) return { texto: casos[c.tramo].consejo, celu: 'ESCUCHÁ', sub: 'Mirá la pantalla', tono: 'info' };
+    return { texto: `Escuchá: cuando ${sabio} diga el dato (★), ${pasante} lo va a anotar. Ahí decidís.`, celu: 'ESCUCHÁ', sub: 'Mirá la pantalla', tono: 'info' };
   }
 
   // --- bucle -------------------------------------------------------------
@@ -503,8 +522,8 @@ export class DeskScene extends Phaser.Scene {
     // personajes: expresión según el estado de juego
     const eG: Estado = { animo: c.patience < 30 ? 1 : c.mate > 0 ? 2 : 0, boca: hablando('gerardo') ? 1 : 0 };
     const eT: Estado = { animo: c.claridad < CLARIDAD_OK ? 1 : 0, boca: hablando('tomas') ? 1 : 0 };
-    this.gerardoImg.setTexture(personaKey('gerardo', eG));
-    this.tomasImg.setTexture(personaKey('tomas', eT));
+    this.gerardoImg.setTexture(personaKey(this.esc.id, 'gerardo', eG));
+    this.tomasImg.setTexture(personaKey(this.esc.id, 'tomas', eT));
 
     this.mateImg.setAngle(Phaser.Math.Clamp(inp.roll, -80, 80));
     this.drawHud();
@@ -541,7 +560,7 @@ export class DeskScene extends Phaser.Scene {
     bar(W - 16 - bw, c.patience, (v) => (v > 50 ? 0x6aa84f : v > 25 ? 0xe0a030 : 0xc2452d));
 
     // papelitos: lado de Tomás, a la derecha de su etiqueta
-    const maxPap = CASOS_CLIENTE[c.tramo].dif.papelitos;
+    const maxPap = this.esc.casos[c.tramo].dif.papelitos;
     const px0 = 16 + this.papLabel.width + 14;
     for (let i = 0; i < maxPap; i++) {
       const x = px0 + i * 24;
@@ -549,13 +568,14 @@ export class DeskScene extends Phaser.Scene {
       if (i < c.papelitos) g.fillStyle(0x6b6a80).fillRect(x + 2, 64, 12, 2).fillRect(x + 2, 69, 9, 2);
     }
 
-    // mate: lado de Gerardo, a la izquierda de su etiqueta
-    const maxCeb = CASOS_CLIENTE[c.tramo].dif.cebadas;
+    // mate: lado del sabio, a la izquierda de su etiqueta
+    const maxCeb = this.esc.casos[c.tramo].dif.cebadas;
+    const { color, pajita } = this.esc.recurso;
     const mx0 = W - 16 - this.mateLabel.width - 14 - maxCeb * 26;
     for (let i = 0; i < maxCeb; i++) {
       const x = mx0 + i * 26;
-      g.fillStyle(i < c.cebadas ? 0x7a9a3a : 0x3b3a5c).fillCircle(x + 9, 70, 9);
-      g.fillStyle(i < c.cebadas ? 0xcfd8dc : 0x3b3a5c).fillRect(x + 11, 56, 2, 10);
+      g.fillStyle(i < c.cebadas ? color : 0x3b3a5c).fillCircle(x + 9, 70, 9);
+      if (pajita !== undefined) g.fillStyle(i < c.cebadas ? pajita : 0x3b3a5c).fillRect(x + 11, 56, 2, 10);
     }
     if (c.mate > 0) {
       const w = Math.min(60, (c.mate / 25) * 60);
@@ -584,7 +604,7 @@ export class DeskScene extends Phaser.Scene {
   private spillFx() {
     for (let i = 0; i < 8; i++) {
       const dir = Math.sign(this.inp.roll) || 1;
-      const r = this.add.rectangle(this.mateImg.x + dir * 20 * this.s, this.mateImg.y - 20 * this.s, 6, 6, 0x7a9a3a).setDepth(6);
+      const r = this.add.rectangle(this.mateImg.x + dir * 20 * this.s, this.mateImg.y - 20 * this.s, 6, 6, this.esc.recurso.color).setDepth(6);
       this.tweens.add({
         targets: r, x: r.x + dir * (20 + Math.random() * 40) * this.s * 0.5, y: r.y + (30 + Math.random() * 30) * this.s * 0.5,
         alpha: 0, duration: 600 + Math.random() * 300, onComplete: () => r.destroy(),

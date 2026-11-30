@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import QRCode from 'qrcode';
+import { escenarioActual } from './ajustes';
 import { STAGE_H, STAGE_W } from './art';
 import { isMuted, sfx } from './audio';
-import { FINALES } from './casos';
 import type { InputState } from './input';
 import { alRedimensionar, teclasDeMenu } from './navegacion';
 import { Oficina } from './oficina';
@@ -54,6 +54,7 @@ export class TitleScene extends Phaser.Scene {
     this.desde = performance.now();
     this.puesto = 0;
     const { width: W, height: H } = this.scale;
+    const { textos } = escenarioActual();
     const u = Phaser.Math.Clamp(Math.min(W / 1280, H / 720), 0.6, 1.8);
     const px = (n: number) => `${Math.round(n)}px`;
 
@@ -71,9 +72,10 @@ export class TitleScene extends Phaser.Scene {
       .setShadow(4, 4, '#000000', 0, true, true)
       .setDepth(2);
     const lema = this.add
-      .text(W / 2, titulo.y + titulo.height + 4, 'Municipalidad de Villa Expediente', { fontFamily: FONT, fontSize: px(tam * 0.8), color: COL.cream })
+      .text(W / 2, titulo.y + titulo.height + 4, textos.lugar, { fontFamily: FONT, fontSize: px(tam * 0.8), color: COL.cream })
       .setOrigin(0.5, 0)
       .setDepth(2);
+    fitWidth(lema, W - 64, tam * 0.8, 12);
     const altoCartel = lema.y + lema.height + 8 - (titulo.y - 14);
     this.add
       .rectangle(W / 2, titulo.y - 14, Math.max(titulo.width, lema.width) + 48, altoCartel, 0x2a2848)
@@ -83,7 +85,8 @@ export class TitleScene extends Phaser.Scene {
     const arriba = titulo.y - 14 + altoCartel + 10;
     // el cartel de la pared lleva texto solo si el título no lo tapa
     if (sy + 10 * s > arriba) {
-      this.add.text(sx + 160 * s, sy + 15.5 * s, 'VENTANILLA 1', { fontFamily: FONT_TITLE, fontSize: px(Math.max(8, 5.2 * s)), color: COL.amber }).setOrigin(0.5);
+      const cartel = this.add.text(sx + 160 * s, sy + 15.5 * s, `${textos.tramo.toUpperCase()} 1`, { fontFamily: FONT_TITLE, color: COL.amber }).setOrigin(0.5);
+      fitWidth(cartel, 114 * s, Math.max(8, 5.2 * s), 6);
     }
 
     // --- paneles ---
@@ -185,7 +188,7 @@ export class TitleScene extends Phaser.Scene {
       .text(x, y + h * 0.1, 'TOP 5', { fontFamily: FONT_TITLE, fontSize: px(Math.min(ancho * 0.09, h * 0.08)), color: COL.amber })
       .setOrigin(0.5);
     this.puestoT = this.add.text(x, y + h * 0.29, '', { fontFamily: FONT, fontSize: px(h * 0.15), color: COL.cream }).setOrigin(0.5);
-    this.inicialesT = this.add.text(x, y + h * 0.49, '', { fontFamily: FONT_TITLE, fontSize: px(Math.min(ancho * 0.18, h * 0.16)), color: COL.gerardo }).setOrigin(0.5);
+    this.inicialesT = this.add.text(x, y + h * 0.49, '', { fontFamily: FONT_TITLE, fontSize: px(Math.min(ancho * 0.18, h * 0.16)), color: COL.gold }).setOrigin(0.5);
     this.puntosT = this.add
       .text(x, y + h * 0.72, '', { fontFamily: FONT, fontSize: px(Math.max(18, h * 0.1)), color: COL.greenLight, align: 'center', wordWrap: { width: ancho - 16 } })
       .setOrigin(0.5);
@@ -202,7 +205,7 @@ export class TitleScene extends Phaser.Scene {
     const f = top[i];
     this.puestoT.setText(`PUESTO ${i + 1}`);
     this.inicialesT.setText(f.iniciales);
-    this.puntosT.setText(`${f.puntaje} puntos\n${FINALES[f.final]?.titulo ?? ''}`);
+    this.puntosT.setText(`${f.puntaje} puntos\n${escenarioActual().finales[f.final]?.titulo ?? ''}`);
     this.puntos.clear();
     top.forEach((_, k) => this.puntos.fillStyle(k === i ? 0xe0a030 : 0x3b3a5c).fillRect((k - top.length / 2) * 18 + 3, -4, 12, 8));
   }

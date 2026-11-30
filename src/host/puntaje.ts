@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Accion } from '../shared/protocol';
 import type { FilaRanking, RespuestaScore, Stats } from '../shared/score';
-import { FINALES } from './casos';
+import { escenarioActual } from './ajustes';
 import { PasoInclinado, type Flecha } from './navegacion';
 import { COL, FONT, FONT_TITLE } from './ui';
 
@@ -9,7 +9,8 @@ export async function guardarPartida(iniciales: string, stats: Stats): Promise<R
   const r = await fetch('/api/score', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ iniciales, stats }),
+    // el ranking es global: la historia solo viaja para el aviso de Make
+    body: JSON.stringify({ iniciales, stats, escenario: escenarioActual().id }),
   });
   if (!r.ok) throw new Error(String(r.status));
   return (await r.json()) as RespuestaScore;
@@ -24,8 +25,9 @@ export async function pedirRanking(limit: number): Promise<FilaRanking[]> {
   return top;
 }
 
+/** El ranking mezcla historias (no se guarda cuál fue): cada final se nombra como en la elegida ahora. */
 export const filaRanking = (x: FilaRanking, i: number) =>
-  `${String(i + 1).padStart(2, '0')}  ${x.iniciales}  ${String(x.puntaje).padStart(6)}  ${FINALES[x.final]?.titulo ?? ''}`;
+  `${String(i + 1).padStart(2, '0')}  ${x.iniciales}  ${String(x.puntaje).padStart(6)}  ${escenarioActual().finales[x.final]?.titulo ?? ''}`;
 
 const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PASO = 0.3; // segundos entre cambios de letra mientras se mantiene inclinado

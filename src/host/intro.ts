@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
+import { escenarioActual } from './ajustes';
 import { sfx } from './audio';
-import { HISTORIA } from './casos';
+import type { Escenario } from './escenarios';
 import { PourDetector, POUR_MIN, SPILL_ANGLE, type InputState } from './input';
 import { phone } from './phone';
-import { STAGE_H, STAGE_W } from './art';
-import { ACCION_LABEL, bindKeys, COL, FONT, FONT_TITLE, fitText, fitWidth, tiltFromKeys } from './ui';
+import { STAGE_H, STAGE_W, recursoKey } from './art';
+import { bindKeys, COL, etiquetaAccion, FONT, FONT_TITLE, fitText, fitWidth, tiltFromKeys } from './ui';
 import type { Accion } from '../shared/protocol';
 
 interface Paso {
@@ -16,31 +17,31 @@ interface Paso {
   celu: string;
 }
 
-const PASOS: Paso[] = [
+/** Los gestos son siempre los mismos; lo que nombran personajes o el mate lo pone el escenario. */
+const pasosDe = ({ recurso, textos }: Escenario): Paso[] => [
   {
-    titulo: 'SERVIR EL MATE',
-    texto: 'Inclinalo como si sirvieras un mate. Mantenelo entre 15° y 35° durante 1 segundo. Si te pasás de 35°, el mate se derrama.',
+    ...recurso.capacitacion,
     accion: 'mate',
     teclado: 'flechas ←/→ para inclinar, o tecla M',
     celu: 'Inclinalo de costado, suave',
   },
   {
     titulo: 'LANZAR UN PAPELITO',
-    texto: 'Empujá el celular hacia adelante, como si tiraras un papelito. Le da una pista a Tomás cuando está perdido, pero cuesta un poco de paciencia.',
+    texto: textos.capacitacion.papelito,
     accion: 'papelito',
     teclado: 'tecla F',
     celu: 'Empujalo hacia adelante',
   },
   {
     titulo: 'SELLAR',
-    texto: 'Golpeá hacia abajo, como si estamparas un sello. Así aprobás lo que Tomás anotó en la planilla.',
+    texto: textos.capacitacion.sellar,
     accion: 'sellar',
     teclado: 'tecla T o Espacio',
     celu: 'Golpeá hacia abajo',
   },
   {
     titulo: 'RECHAZAR',
-    texto: 'Sacudí el celular de lado a lado, como diciendo "no". Así devolvés la planilla cuando lo anotado no coincide con lo que dijo Gerardo.',
+    texto: textos.capacitacion.rechazar,
     accion: 'rechazar',
     teclado: 'tecla R',
     celu: 'Sacudilo de lado a lado',
@@ -51,13 +52,20 @@ const PASOS: Paso[] = [
 const ESPERA_MS = 500;
 const SEGUIR = 'Golpeá hacia abajo (o T / Espacio) para seguir  ·  RECHAZAR: menú';
 
+const claveVista = (id: string) => `introVista:${id}`;
+/** La historia de cada escenario se ve entera una sola vez por sesión (?skip la saltea siempre). */
+export const introVista = (r: Phaser.Data.DataManager) => !!r.get('skipIntro') || !!r.get(claveVista(escenarioActual().id));
+
 /**
  * Historia + capacitación. El jugador aprende cada gesto haciéndolo: el paso no avanza hasta que se detecta.
  * Si algo falla (el gesto no sale), siempre hay botón en el celular y tecla en la PC.
- * Antes de jugar se ve entera solo la primera vez; desde "Cómo se juega" se abre la capacitación sola.
+ * Antes de jugar se ve la historia la primera vez de cada escenario (la capacitación, una sola vez);
+ * desde "Cómo se juega" se abre la capacitación sola.
  */
 export class IntroScene extends Phaser.Scene {
   private inp!: InputState;
+  private esc!: Escenario;
+  private pasos: Paso[] = [];
   private unsub?: () => void;
   private keys!: ReturnType<typeof bindKeys>;
   private pour = new PourDetector();
@@ -92,7 +100,9 @@ export class IntroScene extends Phaser.Scene {
   create(datos: { modo?: 'jugar' | 'ayuda' } = {}) {
     this.inp = this.registry.get('input') as InputState;
     this.ayuda = datos.modo === 'ayuda';
-    if (!this.ayuda && this.registry.get('skipIntro')) return void this.scene.start('desk');
+    if (!this.ayuda && introVista(this.registry)) return void this.scene.start('desk');
+    this.esc = escenarioActual();
+    this.pasos = pasosDe(this.esc);
     // la escena se reusa: se arranca de cero cada vez
     this.phase = 'historia';
     this.pour = new PourDetector();
@@ -150,9 +160,9 @@ export class IntroScene extends Phaser.Scene {
     this.scene.start('menu', { sel: this.ayuda ? 1 : 0 });
   }
 
-  /** Termina (o se saltea) la introducción: no vuelve a aparecer en esta sesión. */
+  /** Termina (o se saltea) la introducción: esta historia no la vuelve a mostrar en esta sesión. */
   private aLaVentanilla() {
-    this.registry.set('skipIntro', true);
+    this.registry.set(claveVista(this.esc.id), true);
     this.scene.start('desk');
   }
 
@@ -165,7 +175,7 @@ export class IntroScene extends Phaser.Scene {
 
   private showCard(i: number) {
     this.card = i;
-    this.full = HISTORIA[i];
+    this.full = this.esc.historia[i];
     this.typed = 0;
     // se mide con el texto completo para que no se desborde del recuadro mientras se escribe
     this.story.setText(this.full);
@@ -183,7 +193,7 @@ export class IntroScene extends Phaser.Scene {
       return;
     }
     sfx('paso');
-    if (this.card + 1 < HISTORIA.length) this.showCard(this.card + 1);
+    if (this.card + 1 < this.esc.historia.length) this.showCard(this.card + 1);
     else if (this.registry.get('capacitado')) this.finTuto(); // ya la hizo desde "Cómo se juega"
     else this.startTuto();
   }
@@ -206,7 +216,7 @@ export class IntroScene extends Phaser.Scene {
     this.dots = this.add.graphics();
     this.tutoObjs.push(this.tutoTitle, this.tutoText, this.tutoKeys, this.check, this.gauge, this.dots);
 
-    this.mateImg = this.add.image(W * 0.25, H * 0.7, 'mate').setScale(Math.max(3, Math.round(H / 130))).setOrigin(0.5, 0.85);
+    this.mateImg = this.add.image(W * 0.25, H * 0.7, recursoKey(this.esc.id)).setScale(Math.max(3, Math.round(H / 130))).setOrigin(0.5, 0.85);
     this.tutoObjs.push(this.mateImg);
     this.showPaso(0);
   }
@@ -214,14 +224,14 @@ export class IntroScene extends Phaser.Scene {
   private showPaso(i: number) {
     this.paso = i;
     this.stepDone = false;
-    const p = PASOS[i];
+    const p = this.pasos[i];
     const { width: W, height: H } = this.scale;
     const colW = W * 0.37;
-    this.tutoTitle.setText(`${i + 1}/${PASOS.length} · ${p.titulo}`);
+    this.tutoTitle.setText(`${i + 1}/${this.pasos.length} · ${p.titulo}`);
     fitText(this.tutoTitle, colW, H * 0.09, Math.max(24, Math.min(36, W * 0.03)) * 0.6, 9);
     this.tutoText.setText(p.texto);
     fitText(this.tutoText, colW, H * 0.3, Math.max(24, Math.min(36, W * 0.03)), 14);
-    this.tutoKeys.setText(`Si no te sale, usá el botón "${ACCION_LABEL[p.accion]}" del celular.\nTeclado: ${p.teclado}`);
+    this.tutoKeys.setText(`Si no te sale, usá el botón "${etiquetaAccion(p.accion)}" del celular.\nTeclado: ${p.teclado}`);
     fitText(this.tutoKeys, colW, H * 0.12, Math.max(24, Math.min(36, W * 0.03)) * 0.7, 12);
     this.mateImg?.setVisible(p.accion === 'mate');
     phone.say(p.titulo, p.celu, 'info');
@@ -265,7 +275,7 @@ export class IntroScene extends Phaser.Scene {
     this.check.setAlpha(1).setScale(0.6);
     this.tweens.add({ targets: this.check, scale: 1, alpha: 0, duration: 800, ease: 'Cubic.easeOut' });
     this.time.delayedCall(900, () => {
-      if (this.paso + 1 < PASOS.length) this.showPaso(this.paso + 1);
+      if (this.paso + 1 < this.pasos.length) this.showPaso(this.paso + 1);
       else this.finTuto();
     });
   }
@@ -279,17 +289,13 @@ export class IntroScene extends Phaser.Scene {
     this.phoneBox = undefined;
     const { width: W, height: H } = this.scale;
     const size = Math.round(Math.max(24, Math.min(38, W * 0.032)));
-    this.story
-      .setText(
-        'Capacitación completa.\n\nRegla de oro: Tomás a veces anota MAL.\nAntes de sellar, fijate que coincida con lo que dijo Gerardo.\n\nSi Gerardo se impacienta, servile un mate.\nSi Tomás está perdido, tirale un papelito.',
-      )
-      .setFontSize(size);
+    this.story.setText(this.esc.textos.capacitacion.resumen).setFontSize(size);
     fitText(this.story, W * 0.74, H * 0.5, size, 16);
-    const para = this.ayuda ? 'volver al menú' : 'abrir la ventanilla';
+    const para = this.ayuda ? 'volver al menú' : this.esc.textos.empezar;
     this.prompt.setText(`Golpeá hacia abajo (o tecla T / Espacio) para ${para}`).setPosition(W / 2, H * 0.86);
     fitWidth(this.prompt, W - 24, this.size * 0.75);
     if (this.ayuda) phone.say('¡LISTO!', 'Golpeá hacia abajo para volver al menú', 'ok');
-    else phone.say('¡A LA VENTANILLA!', 'Golpeá hacia abajo para empezar', 'ok');
+    else phone.say(this.esc.textos.empezarCelu, 'Golpeá hacia abajo para empezar', 'ok');
   }
 
   private onAccion(a: Accion) {
@@ -298,7 +304,7 @@ export class IntroScene extends Phaser.Scene {
       if (a === 'sellar') this.nextCard();
       else if (a === 'rechazar') this.alMenu();
     } else if (this.phase === 'tuto') {
-      if (a === PASOS[this.paso].accion) this.completePaso();
+      if (a === this.pasos[this.paso].accion) this.completePaso();
     } else if (a === 'sellar') {
       sfx('paso');
       if (this.ayuda) this.alMenu();
@@ -314,7 +320,7 @@ export class IntroScene extends Phaser.Scene {
     // medidor de inclinación para el paso del mate
     const g = this.gauge.clear();
     const { width: W, height: H } = this.scale;
-    if (PASOS[this.paso].accion === 'mate') {
+    if (this.pasos[this.paso].accion === 'mate') {
       const ev = this.pour.update(this.inp.roll, dt);
       if (ev === 'pour') this.onAccion('mate');
       if (ev === 'spill') {
@@ -338,7 +344,7 @@ export class IntroScene extends Phaser.Scene {
 
     // puntos de avance
     const d = this.dots.clear();
-    PASOS.forEach((_, i) => {
+    this.pasos.forEach((_, i) => {
       d.fillStyle(i < this.paso || (i === this.paso && this.stepDone) ? 0x6aa84f : i === this.paso ? 0xe0a030 : 0x3b3a5c).fillRect(W * 0.54 + i * 26, H * 0.13, 18, 8);
     });
   }

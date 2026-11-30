@@ -1,11 +1,102 @@
-import type { Guion, Reacciones, VentanillaGuion } from '../guion';
+import { PAL, rect, type PersonaSpec } from '../art';
+import type { Reacciones, VentanillaGuion } from '../guion';
+import type { Cinco, Escenario } from './tipos';
 
-// Guion del trámite de Nelly: los diálogos escritos de Gerardo (el sabio) y Tomás (el pasante).
+// El trámite de Nelly, la historia por defecto: personajes, mate, textos, finales y diálogos escritos.
 // Los datos coinciden con api/_cases.ts, que sigue siendo la fuente del modo LLM (?llm=1).
-// Gerardo: desganado, monosilábico, siempre a punto de irse; se ablanda con el mate.
-// Tomás: bienintencionado y colgado; confunde todo hasta que le pasan un papelito.
+// Gerardo (el sabio): desganado, monosilábico, siempre a punto de irse; se ablanda con el mate.
+// Tomás (el pasante): bienintencionado y colgado; confunde todo hasta que le pasan un papelito.
 
-const VENTANILLAS: VentanillaGuion[] = [
+// --- historia y finales ------------------------------------------------------
+
+const HISTORIA: string[] = [
+  'Martes, 10:40.\nTu abuela Nelly atendió el kiosco de la esquina durante 41 años. Ahora es tuyo, si presentás el Certificado de Libre Deuda antes de las 13:00. Después, remate.',
+  'Municipalidad de Villa Expediente.\nHay una sola ventanilla abierta: Mesa de Entradas. Atiende Gerardo, que tiene 31 años de oficio y ninguna prisa. Hoy lo secunda Tomás, el pasante nuevo.',
+  'Vos no podés hablar. Nadie te lo preguntó.\nPero tenés un celular en la mano, y Gerardo tiene sed.',
+];
+
+const FINALES: Escenario['finales'] = {
+  bueno: {
+    titulo: 'Escritura firmada',
+    texto:
+      'Gerardo estampa el último sello y, sin mirarte, dice:\n"Tu abuela me fiaba los alfajores de maicena. Digamos que estamos a mano."\nEl kiosco de Nelly abre el lunes.',
+    color: '#b9e0a5',
+  },
+  justo: {
+    titulo: 'Por el pelo',
+    texto: '12:59. Gerardo estampa el sello como quien tira una moneda a una fuente.\n"Ya está. Andá, antes de que me arrepienta."\nEl kiosco es tuyo. Tu relación con la Municipalidad, no tanto.',
+    color: '#e0a030',
+  },
+  persiana: {
+    titulo: 'Vuelva mañana',
+    texto: 'A Gerardo se le acabó la paciencia y bajó la persiana.\nEl kiosco de Nelly va a remate.\nTomás te acompaña a la salida y te regala una birome.',
+    color: '#c2452d',
+  },
+  cierre: {
+    titulo: 'Se acabó la hora',
+    texto: 'El reloj marcó las 13:00 y la Municipalidad cerró con vos todavía en la fila.\nEl remate es el lunes.',
+    color: '#c2452d',
+  },
+};
+
+// --- ventanillas: la parte pública --------------------------------------------
+
+const CASOS: Escenario['casos'] = [
+  {
+    titulo: 'Formulario correcto',
+    pedido: 'Que Tomás anote el número y la letra del formulario de Libre Deuda.',
+    apertura: 'Jefe, buen día. Vengo por un papel para un señor. Es sobre una deuda. O una libreta. Algo con libre.',
+    animoInicial: 75,
+    claridadInicial: 30,
+    pistas: ['Preguntale por el FORMULARIO de Libre Deuda.', 'Que te diga el número y la letra, exactos.', 'FORMULARIO. Número. Letra.'],
+    dif: { decay: 0.4, errorProb: 1, papelitos: 3, cebadas: 3 },
+    consejo: 'Tomás está perdido: lanzale un papelito. Después, fijate que anote lo mismo que dijo Gerardo.',
+  },
+  {
+    titulo: 'Oficina y piso',
+    pedido: 'Que Tomás anote en qué oficina y piso se firma el formulario.',
+    apertura: 'Jefe, ya tenemos el formulario. Ahora falta saber dónde se firma. O se pega. Algo se hace con una birome.',
+    animoInicial: 70,
+    claridadInicial: 30,
+    pistas: ['Preguntá en qué OFICINA se firma.', 'Pedile también el piso.'],
+    dif: { decay: 0.5, errorProb: 0.6, papelitos: 2, cebadas: 3 },
+    consejo: 'Cuidá la yerba: solo tenés 3 cebadas por ventanilla.',
+  },
+  {
+    titulo: 'Sello requerido',
+    pedido: 'Que Tomás anote qué sello hace falta y de qué área.',
+    apertura: 'Casi terminamos, jefe. Queda lo del sello. ¿Había un sello? Había un sello. ¿O era un sticker?',
+    animoInicial: 65,
+    claridadInicial: 25,
+    pistas: ['Preguntá qué SELLO hace falta.', 'Preguntá de qué área es ese sello.', 'SELLO. Y el área que lo pone.'],
+    dif: { decay: 0.6, errorProb: 0.7, papelitos: 3, cebadas: 3 },
+    consejo: 'Cada papelito molesta un poco a Gerardo. Usalos cuando Tomás esté realmente perdido.',
+  },
+  {
+    titulo: 'Horario de atención',
+    pedido: 'Que Tomás anote en qué horario atiende esa oficina.',
+    apertura: 'Jefe, otra más. Es sobre cuándo se puede ir. Digo, a la oficina esa. ¿Atenderán? ¿Es una oficina que atiende?',
+    animoInicial: 60,
+    claridadInicial: 25,
+    pistas: ['Preguntá el HORARIO de atención.', 'Que sea la hora exacta, no "a la mañana".', 'HORARIO. Hora de apertura y de cierre.'],
+    dif: { decay: 0.7, errorProb: 0.75, papelitos: 3, cebadas: 3 },
+    consejo: 'Se hace tarde: mirá el reloj de la pared. Cada minuto cuenta.',
+  },
+  {
+    titulo: 'Expediente madre',
+    pedido: 'Que Tomás anote el número del expediente madre del kiosco.',
+    apertura: 'Jefe, la última. Es el expediente madre. Del kiosco de la señora Nelly. Me dijeron que usted sabe.',
+    animoInicial: 60,
+    claridadInicial: 25,
+    pistas: ['Preguntá por el EXPEDIENTE madre.', 'Que te diga el NÚMERO del expediente, completo.', 'Del kiosco de la señora Nelly. EXPEDIENTE. Número.'],
+    dif: { decay: 0.8, errorProb: 0.8, papelitos: 3, cebadas: 3 },
+    consejo: 'Gerardo solo colabora de verdad con quien le cae bien. Tratalo con cuidado.',
+  },
+];
+
+// --- diálogos escritos --------------------------------------------------------
+
+const VENTANILLAS: Cinco<VentanillaGuion> = [
   // 1 · Formulario correcto
   {
     dato: 'formulario 27-B',
@@ -444,4 +535,86 @@ const REACCIONES: Reacciones = {
   ],
 };
 
-export const GUION_NELLY: Guion = { ventanillas: VENTANILLAS, reacciones: REACCIONES };
+// --- personajes y mate --------------------------------------------------------
+
+const TOMAS: PersonaSpec = {
+  skin: PAL.skin, skinShade: PAL.skinShade, hair: '#6b4a2e', shirt: '#4a6fa5', shirtDark: '#3b5a87',
+  glasses: true, lanyard: true,
+};
+const GERARDO: PersonaSpec = {
+  skin: '#d9a47c', skinShade: '#bd8860', hair: '#2b2b2b', shirt: '#6e6a4f', shirtDark: '#575339',
+  tie: '#7a2a20', mustache: true, bald: true, cardigan: true,
+};
+
+function drawMate(c: CanvasRenderingContext2D) {
+  // calabaza
+  rect(c, '#5b3418', 3, 21, 12, 3);
+  rect(c, '#7a4a26', 2, 11, 14, 11);
+  rect(c, '#8b5a2e', 3, 12, 8, 9);
+  rect(c, '#6a3f1f', 13, 12, 3, 10);
+  rect(c, '#c9a227', 2, 10, 14, 2); // virola
+  rect(c, '#e8c64a', 2, 10, 14, 1);
+  // yerba
+  rect(c, '#4a7024', 3, 7, 12, 4);
+  rect(c, '#5e8a2e', 4, 7, 9, 2);
+  rect(c, '#7aa83a', 6, 7, 3, 1);
+  // bombilla
+  rect(c, '#cfd8dc', 12, 0, 2, 2);
+  rect(c, '#cfd8dc', 11, 2, 1, 4);
+  rect(c, '#9fb0b8', 10, 5, 1, 4);
+  rect(c, '#eceff1', 11, 2, 1, 1);
+}
+
+// --- el escenario -------------------------------------------------------------
+
+export const NELLY: Escenario = {
+  id: 'nelly',
+  titulo: 'El kiosco de Nelly',
+  descripcion: 'Rescatá el kiosco de tu abuela antes de que vaya a remate.',
+  llm: true,
+  historia: HISTORIA,
+  finales: FINALES,
+  sabio: { nombre: 'Gerardo', color: '#ffd27a', sprite: GERARDO },
+  pasante: { nombre: 'Tomás', color: '#8fb8ff', sprite: TOMAS },
+  recurso: {
+    nombre: 'mate',
+    etiqueta: 'MATE',
+    boton: 'SERVIR MATE',
+    celu: 'SERVÍ MATE',
+    consejo: 'Gerardo se está por ir. Servile un MATE: inclinalo entre 15° y 35° durante 1 segundo.',
+    toasts: {
+      servido: 'Gerardo acepta el mate: +paciencia',
+      derramado: '¡Se derramó el mate! −paciencia, −1 cebada',
+      sinStock: 'No queda yerba en esta ventanilla',
+    },
+    capacitacion: {
+      titulo: 'SERVIR EL MATE',
+      texto: 'Inclinalo como si sirvieras un mate. Mantenelo entre 15° y 35° durante 1 segundo. Si te pasás de 35°, el mate se derrama.',
+    },
+    dibujar: drawMate,
+    color: 0x7a9a3a,
+    pajita: 0xcfd8dc,
+  },
+  textos: {
+    lugar: 'Municipalidad de Villa Expediente',
+    cartel: 'MESA DE ENTRADAS',
+    tramo: 'Ventanilla',
+    tramos: 'Ventanillas',
+    superado: 'Ventanilla superada',
+    jugar: '5 ventanillas antes de que cierre la Municipalidad.',
+    planilla: 'PLANILLA',
+    sellado: 'SELLADO',
+    rechazado: 'RECHAZADO',
+    empezar: 'abrir la ventanilla',
+    empezarCelu: '¡A LA VENTANILLA!',
+    capacitacion: {
+      papelito: 'Empujá el celular hacia adelante, como si tiraras un papelito. Le da una pista a Tomás cuando está perdido, pero cuesta un poco de paciencia.',
+      sellar: 'Golpeá hacia abajo, como si estamparas un sello. Así aprobás lo que Tomás anotó en la planilla.',
+      rechazar: 'Sacudí el celular de lado a lado, como diciendo "no". Así devolvés la planilla cuando lo anotado no coincide con lo que dijo Gerardo.',
+      resumen:
+        'Capacitación completa.\n\nRegla de oro: Tomás a veces anota MAL.\nAntes de sellar, fijate que coincida con lo que dijo Gerardo.\n\nSi Gerardo se impacienta, servile un mate.\nSi Tomás está perdido, tirale un papelito.',
+    },
+  },
+  casos: CASOS,
+  guion: { ventanillas: VENTANILLAS, reacciones: REACCIONES },
+};

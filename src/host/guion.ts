@@ -2,7 +2,7 @@ import type { Control } from '../shared/dialogue';
 
 // Motor de diálogos escritos. Devuelve lo mismo que el LLM (texto + bloque de control), pero eligiendo
 // frases de un guion según el estado del juego. Es el modo por defecto; el LLM queda con ?llm=1.
-// El motor no sabe nada de Nelly: el contenido vive en src/host/guiones/.
+// El motor no sabe nada de Nelly: el contenido vive en el escenario (src/host/escenarios/).
 
 export type Nivel = 'alta' | 'media' | 'baja';
 

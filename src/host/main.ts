@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { makeRoomCode } from '../shared/protocol';
-import { cambiarAjuste, iniciarAjustes, leerAjustes, publicarAjustes, type Ajustes } from './ajustes';
+import { cambiarAjuste, iniciarAjustes, leerAjustes, publicarAjustes } from './ajustes';
 import { unlockAudio } from './audio';
 import { BootScene } from './boot';
 import { GestureDetector } from './gestures';
@@ -53,7 +53,7 @@ function aviso(msg: string) {
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const tecla = e.key.toLowerCase();
-  const ajuste: keyof Ajustes | undefined = tecla === 'v' ? 'voces' : tecla === 's' ? 'sonido' : undefined;
+  const ajuste: 'voces' | 'sonido' | undefined = tecla === 'v' ? 'voces' : tecla === 's' ? 'sonido' : undefined;
   if (!ajuste) return;
   cambiarAjuste(ajuste, !leerAjustes()[ajuste]);
   aviso(`${ajuste.toUpperCase()}: ${leerAjustes()[ajuste] ? 'SÍ' : 'NO'}`);

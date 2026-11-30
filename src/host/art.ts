@@ -30,10 +30,12 @@ export const PAL = {
 };
 
 type Ctx = CanvasRenderingContext2D;
-const R = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
+/** Un rectángulo de "píxeles": con esto se dibuja todo, también los recursos de cada historia. */
+export const rect = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
   c.fillStyle = color;
   c.fillRect(x, y, w, h);
 };
+const R = rect;
 
 function canvas(scene: Phaser.Scene, key: string, w: number, h: number): Ctx | null {
   if (scene.textures.exists(key)) return null;
@@ -121,7 +123,7 @@ function drawCounter(c: Ctx) {
   R(c, '#bdb7a0', 16, 99, 26, 1);
   R(c, '#c2452d', 18, 91, 22, 5);
   R(c, '#3f6fa5', 20, 87, 20, 4);
-  // radio de Gerardo (derecha)
+  // radio del sabio (derecha)
   R(c, '#4a3426', 268, 90, 26, 14);
   R(c, '#d9c58a', 271, 93, 10, 8);
   R(c, '#1b1a2e', 284, 94, 6, 6);
@@ -286,37 +288,17 @@ function persona(c: Ctx, p: PersonaSpec, e: Estado, quien: 'tomas' | 'gerardo') 
   }
 }
 
-export const TOMAS: PersonaSpec = {
-  skin: PAL.skin, skinShade: PAL.skinShade, hair: '#6b4a2e', shirt: '#4a6fa5', shirtDark: '#3b5a87',
-  glasses: true, lanyard: true,
-};
-export const GERARDO: PersonaSpec = {
-  skin: '#d9a47c', skinShade: '#bd8860', hair: '#2b2b2b', shirt: '#6e6a4f', shirtDark: '#575339',
-  tie: '#7a2a20', mustache: true, bald: true, cardigan: true,
-};
-
-export const personaKey = (quien: 'tomas' | 'gerardo', e: Estado) => `${quien}_${e.animo}_${e.boca}`;
-
-// --- mate ----------------------------------------------------------------------
-
-function drawMate(c: Ctx) {
-  // calabaza
-  R(c, '#5b3418', 3, 21, 12, 3);
-  R(c, '#7a4a26', 2, 11, 14, 11);
-  R(c, '#8b5a2e', 3, 12, 8, 9);
-  R(c, '#6a3f1f', 13, 12, 3, 10);
-  R(c, '#c9a227', 2, 10, 14, 2); // virola
-  R(c, '#e8c64a', 2, 10, 14, 1);
-  // yerba
-  R(c, '#4a7024', 3, 7, 12, 4);
-  R(c, '#5e8a2e', 4, 7, 9, 2);
-  R(c, '#7aa83a', 6, 7, 3, 1);
-  // bombilla
-  R(c, '#cfd8dc', 12, 0, 2, 2);
-  R(c, '#cfd8dc', 11, 2, 1, 4);
-  R(c, '#9fb0b8', 10, 5, 1, 4);
-  R(c, '#eceff1', 11, 2, 1, 1);
+/** Lo que hace falta de cada historia para dibujar a sus personajes y su recurso. */
+export interface ArteEscenario {
+  id: string;
+  sabio: { sprite: PersonaSpec };
+  pasante: { sprite: PersonaSpec };
+  recurso: { dibujar(c: CanvasRenderingContext2D): void };
 }
+
+/** `quien` es el rol: 'tomas' el pasante, 'gerardo' el sabio. Cada historia tiene sus texturas. */
+export const personaKey = (escenario: string, quien: 'tomas' | 'gerardo', e: Estado) => `${escenario}_${quien}_${e.animo}_${e.boca}`;
+export const recursoKey = (escenario: string) => `${escenario}_recurso`;
 
 // --- reloj -------------------------------------------------------------------
 
@@ -334,7 +316,7 @@ export function dibujarAgujas(g: Phaser.GameObjects.Graphics, sx: number, sy: nu
 
 // --- punto de entrada --------------------------------------------------------
 
-export function makeTextures(scene: Phaser.Scene) {
+export function makeTextures(scene: Phaser.Scene, escenarios: ArteEscenario[]) {
   let c = canvas(scene, 'bg', STAGE_W, STAGE_H);
   if (c) {
     drawBackground(c);
@@ -345,22 +327,24 @@ export function makeTextures(scene: Phaser.Scene) {
     drawCounter(c);
     refresh(scene, 'counter');
   }
-  for (const animo of [0, 1, 2] as const) {
-    for (const boca of [0, 1] as const) {
-      const e: Estado = { animo, boca };
-      for (const q of ['tomas', 'gerardo'] as const) {
-        const key = personaKey(q, e);
-        const cc = canvas(scene, key, PERSON_W, PERSON_H);
-        if (cc) {
-          persona(cc, q === 'tomas' ? TOMAS : GERARDO, e, q);
-          refresh(scene, key);
+  for (const esc of escenarios) {
+    for (const animo of [0, 1, 2] as const) {
+      for (const boca of [0, 1] as const) {
+        const e: Estado = { animo, boca };
+        for (const q of ['tomas', 'gerardo'] as const) {
+          const key = personaKey(esc.id, q, e);
+          const cc = canvas(scene, key, PERSON_W, PERSON_H);
+          if (cc) {
+            persona(cc, q === 'tomas' ? esc.pasante.sprite : esc.sabio.sprite, e, q);
+            refresh(scene, key);
+          }
         }
       }
     }
-  }
-  c = canvas(scene, 'mate', MATE_W, MATE_H);
-  if (c) {
-    drawMate(c);
-    refresh(scene, 'mate');
+    c = canvas(scene, recursoKey(esc.id), MATE_W, MATE_H);
+    if (c) {
+      esc.recurso.dibujar(c);
+      refresh(scene, recursoKey(esc.id));
+    }
   }
 }

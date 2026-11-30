@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Accion } from '../shared/protocol';
+import { escenarioActual } from './ajustes';
 import type { InputState } from './input';
 
 export const FONT = '"VT323", ui-monospace, Menlo, monospace';
@@ -13,8 +14,7 @@ export const COL = {
   red: '#c2452d',
   green: '#6aa84f',
   greenLight: '#b9e0a5',
-  tomas: '#8fb8ff',
-  gerardo: '#ffd27a',
+  gold: '#ffd27a',
   dim: '#9a94b8',
 };
 
@@ -41,12 +41,14 @@ export function tiltFromKeys(inp: InputState, k: Keys, dt: number) {
   else inp.roll *= 0.9;
 }
 
-export const ACCION_LABEL: Record<Accion, string> = {
-  mate: 'MATE',
+const ACCION_LABEL: Record<Exclude<Accion, 'mate'>, string> = {
   sellar: 'SELLO',
   rechazar: 'RECHAZO',
   papelito: 'PAPELITO',
 };
+
+/** Nombre corto de una acción. La de servir se llama según el recurso de la historia ("MATE"). */
+export const etiquetaAccion = (a: Accion) => (a === 'mate' ? escenarioActual().recurso.etiqueta : ACCION_LABEL[a]);
 
 /** Achica la tipografía hasta que el texto entre en el recuadro (ancho y alto máximos). */
 export function fitText(t: Phaser.GameObjects.Text, maxW: number, maxH: number, start: number, min = 14) {

@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import type { Accion } from '../shared/protocol';
-import { cambiarAjuste, leerAjustes } from './ajustes';
+import { cambiarAjuste, escenarioActual, leerAjustes } from './ajustes';
 import { STAGE_H, STAGE_W } from './art';
 import { sfx } from './audio';
-import { CASOS_CLIENTE } from './casos';
+import { ESCENARIOS } from './escenarios';
 import type { InputState } from './input';
+import { introVista } from './intro';
 import { PasoInclinado, alRedimensionar, teclasDeMenu, type Flecha } from './navegacion';
 import { Oficina } from './oficina';
 import { phone } from './phone';
@@ -73,7 +74,7 @@ export class MenuScene extends Phaser.Scene {
 
     teclasDeMenu(this, { mover: (d) => this.mover(d), accion: (a) => this.onAccion(a) });
     const baja = this.inp.onAccion((a) => this.onAccion(a));
-    // V y S también cambian los ajustes: la pantalla se tiene que enterar
+    // V y S también cambian los ajustes (y HISTORIA se cambia en el lugar): la pantalla se tiene que enterar
     const repintar = () => this.pantalla === 'ajustes' && this.pintar();
     this.registry.events.on('changedata-ajustes', repintar);
     this.events.once('shutdown', () => {
@@ -95,20 +96,21 @@ export class MenuScene extends Phaser.Scene {
       return [
         {
           titulo: 'JUGAR',
-          ayuda: `${CASOS_CLIENTE.length} ventanillas antes de que cierre la Municipalidad.`,
-          elegir: () => this.salir(() => this.scene.start(this.registry.get('skipIntro') ? 'desk' : 'intro', { modo: 'jugar' })),
+          ayuda: escenarioActual().textos.jugar,
+          elegir: () => this.salir(() => this.scene.start(introVista(this.registry) ? 'desk' : 'intro', { modo: 'jugar' })),
         },
         {
           titulo: 'CÓMO SE\nJUEGA',
           ayuda: 'La capacitación: cada gesto se aprende haciéndolo.',
           elegir: () => this.salir(() => this.scene.start('intro', { modo: 'ayuda' })),
         },
-        { titulo: 'AJUSTES', ayuda: 'Voces y sonido.', elegir: () => this.ir('ajustes') },
+        { titulo: 'AJUSTES', ayuda: 'Voces, sonido e historia.', elegir: () => this.ir('ajustes') },
         { titulo: 'RANKING', ayuda: 'Las mejores partidas.', elegir: () => this.ir('ranking') },
       ];
     }
     if (this.pantalla === 'ranking') return [];
     const a = leerAjustes();
+    const historia = escenarioActual();
     const siNo = (v: boolean) => (v ? 'SÍ' : 'NO');
     const sinClic = !(navigator.userActivation?.hasBeenActive ?? true);
     const falta = sinClic ? ' Para escuchar, hacé un clic o apretá una tecla en la PC.' : '';
@@ -125,13 +127,22 @@ export class MenuScene extends Phaser.Scene {
       {
         titulo: 'SONIDO',
         valor: siNo(a.sonido),
-        ayuda: 'Efectos de sonido: sello, mate, aciertos.' + falta,
+        ayuda: `Efectos de sonido: sello, ${historia.recurso.nombre}, aciertos.` + falta,
         elegir: () => {
           cambiarAjuste('sonido', !a.sonido);
           sfx('ok');
         },
       },
-      // Acá van HISTORIA (Sprint 4) y MODO CHICOS (Sprint 6): una Opcion más y las tarjetas se acomodan solas.
+      {
+        titulo: 'HISTORIA',
+        valor: historia.titulo,
+        ayuda: historia.descripcion,
+        // sellar pasa a la siguiente
+        elegir: () => {
+          cambiarAjuste('historia', ESCENARIOS[(ESCENARIOS.indexOf(historia) + 1) % ESCENARIOS.length].id);
+        },
+      },
+      // Acá va MODO CHICOS (Sprint 6): una Opcion más y las tarjetas se acomodan solas.
       { titulo: 'VOLVER', ayuda: 'Al menú principal.', elegir: () => this.volver() },
     ];
   }
@@ -231,8 +242,10 @@ export class MenuScene extends Phaser.Scene {
       this.capa!.add([fondo, nombre]);
       if (o.valor) {
         const valor = this.add
-          .text(x, y + ch * 0.22, o.valor, { fontFamily: FONT, fontSize: px(Math.min(68 * u, cw * 0.4)), color: o.valor === 'NO' ? COL.dim : COL.greenLight })
+          .text(x, y + ch * 0.22, o.valor, { fontFamily: FONT, color: o.valor === 'NO' ? COL.dim : COL.greenLight, align: 'center' })
           .setOrigin(0.5);
+        // "SÍ" y "NO" van grandes; el nombre de una historia se parte en renglones y se achica
+        fitText(valor, cw - 16, ch * 0.46, Math.min(68 * u, cw * 0.4), 12);
         this.capa!.add(valor);
       }
       if (activa) {

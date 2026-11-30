@@ -12,6 +12,7 @@ const panel = $('panel');
 const titleEl = $('title');
 const subEl = $('sub');
 const didEl = $('did');
+const mateBtn = document.querySelector<HTMLButtonElement>('#grid button[data-a="mate"]')!;
 
 const room = (new URLSearchParams(location.search).get('r') ?? '').toUpperCase();
 roomEl.textContent = room ? `Sala ${room}` : 'Falta el código de sala. Escaneá el QR de la pantalla.';
@@ -93,7 +94,7 @@ function startStreaming() {
   }, 1000 / SEND_HZ);
 }
 
-/** Mensajes de la PC: instrucción actual, confirmación de gesto y vibración. */
+/** Mensajes de la PC: instrucción actual, confirmación de gesto, vibración y nombre del botón de servir. */
 function onHost(m: HostMsg) {
   if (m.t === 'say') {
     titleEl.textContent = m.title;
@@ -103,6 +104,8 @@ function onHost(m: HostMsg) {
     didEl.textContent = `✔ ${m.label}`;
     clearTimeout(didTimer);
     didTimer = window.setTimeout(() => (didEl.textContent = ''), 900);
+  } else if (m.t === 'recurso') {
+    mateBtn.textContent = m.boton;
   } else if (m.t === 'buzz') {
     // Android sí vibra; iOS no soporta la API y lo ignora.
     navigator.vibrate?.(m.ms);
