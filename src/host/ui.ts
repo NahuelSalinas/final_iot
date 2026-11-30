@@ -23,7 +23,8 @@ type Keys = Record<string, Phaser.Input.Keyboard.Key>;
 /** Teclas de respaldo para jugar sin celular: sirven también para depurar y para la demo si algo falla. */
 export function bindKeys(scene: Phaser.Scene, inp: InputState): Keys {
   const k = scene.input.keyboard!.addKeys('LEFT,RIGHT,T,SPACE,R,F,M') as Keys;
-  const on = (key: Phaser.Input.Keyboard.Key, a: Accion) => key.on('down', () => inp.emit(a));
+  // sin repeticiones: una tecla que se mantiene apretada al cambiar de pantalla no tiene que actuar de nuevo
+  const on = (key: Phaser.Input.Keyboard.Key, a: Accion) => key.on('down', (_: unknown, e: KeyboardEvent) => !e.repeat && inp.emit(a));
   on(k.T, 'sellar');
   on(k.SPACE, 'sellar');
   on(k.R, 'rechazar');
@@ -56,4 +57,11 @@ export function fitText(t: Phaser.GameObjects.Text, maxW: number, maxH: number, 
     size -= 1;
     t.setFontSize(size);
   }
+}
+
+/** Achica una línea suelta hasta que entre en el ancho dado. */
+export function fitWidth(t: Phaser.GameObjects.Text, maxW: number, start: number, min = 14) {
+  let size = Math.round(start);
+  t.setFontSize(size);
+  while (t.width > maxW && size > min) t.setFontSize(--size);
 }

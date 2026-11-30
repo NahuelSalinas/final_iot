@@ -1,17 +1,17 @@
 import Phaser from 'phaser';
-import QRCode from 'qrcode';
 import { makeRoomCode } from '../shared/protocol';
-import { isMuted, setMuted, unlockAudio } from './audio';
+import { cambiarAjuste, iniciarAjustes, leerAjustes, publicarAjustes, type Ajustes } from './ajustes';
+import { unlockAudio } from './audio';
 import { BootScene } from './boot';
 import { GestureDetector } from './gestures';
 import { GESTO_A_ACCION, InputState } from './input';
 import { IntroScene } from './intro';
+import { MenuScene } from './menu';
 import { startHost } from './net';
 import { phone } from './phone';
 import { DeskScene } from './scene';
-import { activa as vozActiva, hablar, hayVoces, setVoz } from './voz';
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+import { TitleScene, type Sala } from './title';
+import { hablar } from './voz';
 
 const room = makeRoomCode();
 const input = new InputState();
@@ -20,27 +20,27 @@ const params = new URLSearchParams(location.search);
 
 // En desarrollo localhost no sirve para el celular: usamos la IP de la red local.
 const base = ['localhost', '127.0.0.1'].includes(location.hostname) ? __LAN_ORIGIN__ : location.origin;
-const url = `${base}/controller.html?r=${room}`;
+const sala: Sala = { codigo: room, url: `${base}/controller.html?r=${room}` };
 
-$('code').textContent = room;
-void QRCode.toDataURL(url, { margin: 1, width: 260 }).then((src) => ($<HTMLImageElement>('qr').src = src));
-$('url').textContent = url;
+iniciarAjustes(params);
 
-// El navegador solo habilita el audio tras un gesto del usuario en esta ventana.
-for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, unlockAudio);
+let game: Phaser.Game | undefined;
+let estado = 'Preparando la sala…';
+let audioActivo = false;
 
-if (params.get('voz') === '0') setVoz(false);
-if (params.get('sonido') === '0') setMuted(true);
-
-$('audio').addEventListener('click', (e) => {
-  const boton = e.currentTarget as HTMLButtonElement;
+// El navegador solo habilita el audio tras un clic o una tecla en esta ventana. La primera vez además
+// se dice una frase, que "despierta" speechSynthesis y de paso sirve para probar el parlante.
+function activarAudio() {
   unlockAudio();
-  // la primera frase "despierta" speechSynthesis y de paso sirve para probar el parlante
+  // algunos eventos (Esc, un toque que recién empieza) no cuentan como gesto: se espera al siguiente
+  if (audioActivo || navigator.userActivation?.hasBeenActive === false) return;
+  audioActivo = true;
   void hablar('Voces activadas.', 'narrador');
-  boton.textContent = !vozActiva ? '✔ Sonido activado (voces apagadas: tecla V)' : hayVoces() ? '✔ Sonido y voces activados' : '✔ Sonido activado (no hay voces en español)';
-  boton.blur();
-});
+  game?.registry.set('audioActivo', true);
+}
+for (const ev of ['pointerdown', 'keydown', 'click'] as const) window.addEventListener(ev, activarAudio);
 
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let avisoT: number | undefined;
 function aviso(msg: string) {
   $('aviso').textContent = msg;
@@ -49,24 +49,17 @@ function aviso(msg: string) {
   avisoT = window.setTimeout(() => $('aviso').classList.remove('visible'), 1800);
 }
 
-// V: voces · S: efectos de sonido
+// V: voces · S: efectos de sonido (también se cambian en Ajustes)
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const tecla = e.key.toLowerCase();
-  if (tecla === 'v') {
-    setVoz(!vozActiva);
-    aviso(vozActiva ? 'VOCES: SÍ' : 'VOCES: NO');
-  } else if (tecla === 's') {
-    setMuted(!isMuted());
-    aviso(isMuted() ? 'SONIDO: NO' : 'SONIDO: SÍ');
-  }
+  const ajuste: keyof Ajustes | undefined = tecla === 'v' ? 'voces' : tecla === 's' ? 'sonido' : undefined;
+  if (!ajuste) return;
+  cambiarAjuste(ajuste, !leerAjustes()[ajuste]);
+  aviso(`${ajuste.toUpperCase()}: ${leerAjustes()[ajuste] ? 'SÍ' : 'NO'}`);
 });
 
-let game: Phaser.Game | undefined;
-
-async function startGame(skipIntro = false) {
-  if (game) return;
-  $('lobby').classList.add('hidden');
+async function arrancar() {
   // Espera (con tope) a las fuentes; si no hay internet se usa la monoespaciada del sistema.
   await Promise.race([
     Promise.all([document.fonts.load('24px "VT323"'), document.fonts.load('16px "Press Start 2P"')]),
@@ -78,10 +71,14 @@ async function startGame(skipIntro = false) {
     scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
     pixelArt: true,
     backgroundColor: '#1b1a2e',
-    scene: [BootScene, IntroScene, DeskScene],
+    scene: [BootScene, TitleScene, MenuScene, IntroScene, DeskScene],
   });
   game.registry.set('input', input);
-  game.registry.set('skipIntro', skipIntro || params.has('skip'));
+  game.registry.set('sala', sala);
+  game.registry.set('conn', estado);
+  game.registry.set('audioActivo', audioActivo);
+  game.registry.set('skipIntro', params.has('skip'));
+  publicarAjustes(game.registry);
   if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game; // para depurar en consola
 }
 
@@ -95,16 +92,15 @@ const net = startHost(room, {
     else if (m.t === 'act') input.emit(m.a);
   },
   onStatus: (s, detail) => {
-    $('conn').textContent = { waiting: 'Esperando celular…', connected: 'Celular conectado ✔', lost: 'Se perdió la conexión: reconectá escaneando de nuevo', error: `Error: ${detail ?? ''}` }[s];
-    input.connected = s === 'connected';
+    estado = { waiting: 'Esperando celular…', connected: 'Celular conectado ✔', lost: 'Se perdió la conexión: reconectá escaneando de nuevo', error: `Error: ${detail ?? ''}` }[s];
+    game?.registry.set('conn', estado);
+    // un error de la sala no corta un celular que ya está conectado
+    if (s !== 'error') input.connected = s === 'connected';
     if (s === 'connected') {
       input.calibrate();
       phone.resend();
-      void startGame();
     }
   },
 });
 phone.setSender(net.send);
-
-$('skip').addEventListener('click', () => void startGame());
-$('skip-intro')?.addEventListener('click', () => void startGame(true));
+void arrancar();

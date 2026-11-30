@@ -170,12 +170,18 @@ export class Conversation {
     this.h.toast('¡Se derramó el mate! −paciencia, −1 cebada', 'warn');
   }
 
+  /** Corta la partida al salir de la ventanilla: nada de lo que quede pendiente puede tocar la escena. */
+  detener() {
+    this.ended = true;
+    this.runId++;
+    this.decide?.('rechazar');
+    this.decide = undefined;
+    cancelar();
+  }
+
   /** Reacciones locales a las acciones: no esperan al LLM. */
   accion(a: Accion) {
-    if (this.ended) {
-      if (a === 'sellar') this.newGame();
-      return;
-    }
+    if (this.ended) return;
     // con el formulario sobre la mesa sólo se sella o se rechaza: nada de mates ni papelitos de fondo
     if (this.bloqueado && (a === 'mate' || a === 'papelito')) return;
     if (a === 'mate') return this.servirMate();
@@ -254,6 +260,7 @@ export class Conversation {
         cancelar();
 
         const ok = await this.verificar(anotado);
+        if (!this.alive(id)) return;
         if (d === 'sellar' && ok) return void (await this.avanzar(id, anotado));
 
         if (d === 'sellar') {
@@ -287,6 +294,7 @@ export class Conversation {
         this.errarChance = this.tramo === 0 ? 0 : this.errarChance * ERROR_DECAY;
         this.errarProx = Math.random() < this.errarChance;
         await sleep(1400);
+        if (!this.alive(id)) return;
         this.planillaAbierta = false;
         this.h.planilla(null, 'pendiente');
       }
@@ -318,6 +326,8 @@ export class Conversation {
   }
 
   private async turn(who: Quien, id: number): Promise<string> {
+    // una partida vieja que esperaba su turno no puede dejar un "…" en la nueva
+    if (!this.alive(id)) return '';
     this.busy = true;
     this.h.thinking(who);
     const body = {
@@ -339,12 +349,13 @@ export class Conversation {
     try {
       res = this.usandoGuion ? await this.guion.turno(body, onText) : await streamDialogue(body, onText);
     } catch {
+      if (!this.alive(id)) return '';
       if (!this.usandoGuion) this.h.toast('No hay conexión con el LLM: se usan los diálogos escritos', 'warn');
       this.usandoGuion = true;
       res = await this.guion.turno(body, onText);
     }
-    this.busy = false;
     if (!this.alive(id)) return '';
+    this.busy = false;
 
     const { texto, control } = res;
     this.history.push({ who, text: texto });

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Accion } from '../shared/protocol';
-import { STAGE_H, STAGE_W, personaKey, type Estado } from './art';
+import { STAGE_H, STAGE_W, dibujarAgujas, personaKey, type Estado } from './art';
 import { sfx, type Sfx } from './audio';
 import { CASOS_CLIENTE, FINALES, RELOJ, type FinalKey } from './casos';
 import { Conversation, CPS, type Quien, type Tono } from './conversation';
@@ -8,7 +8,7 @@ import { PourDetector, type InputState } from './input';
 import { PantallaPuntaje } from './puntaje';
 import { calcularPuntaje, type Stats } from '../shared/score';
 import { phone } from './phone';
-import { ACCION_LABEL, bindKeys, COL, FONT, FONT_TITLE, fitText, tiltFromKeys } from './ui';
+import { ACCION_LABEL, bindKeys, COL, FONT, FONT_TITLE, fitText, fitWidth, tiltFromKeys } from './ui';
 import { hablar, vozLista, type Rol } from './voz';
 
 interface Linea {
@@ -106,9 +106,16 @@ export class DeskScene extends Phaser.Scene {
     this.inp = this.registry.get('input') as InputState;
     const W = (this.W = this.scale.width);
     const H = (this.H = this.scale.height);
+    // la escena se reusa cada vez que se vuelve del menú: nada puede quedar de la partida anterior
     this.lineas = [];
     this.overlay = undefined;
     this.pantalla = undefined;
+    this.finStats = undefined;
+    this.pour = new PourDetector();
+    this.tramoT = 0;
+    this.hintAcc = 0;
+    this.lastTalkSfx = 0;
+    this.estabaBloqueado = true;
     this.cameras.main.setBackgroundColor(COL.ink);
 
     // --- layout ---
@@ -191,7 +198,14 @@ export class DeskScene extends Phaser.Scene {
     // --- entrada ---
     this.keys = bindKeys(this, this.inp);
     this.unsub = this.inp.onAccion((a) => this.onAccion(a));
-    this.events.once('shutdown', () => this.unsub?.());
+    // Enter y Esc, como en los menús, pero solo con la partida terminada
+    this.input.keyboard!.on('keydown-ENTER', (e: KeyboardEvent) => !e.repeat && this.conv.ended && this.onAccion('sellar'));
+    this.input.keyboard!.on('keydown-ESC', (e: KeyboardEvent) => !e.repeat && this.pantalla && this.onAccion('rechazar'));
+    this.events.once('shutdown', () => {
+      this.unsub?.();
+      this.lineas = []; // la voz que se corte ahora ya no tiene a quién actualizar
+      this.conv.detener();
+    });
 
     this.conv = new Conversation({
       speak: (who, text, final, revela) => this.onSpeak(who, text, final, revela),
@@ -203,7 +217,8 @@ export class DeskScene extends Phaser.Scene {
       fx: (n: Sfx) => sfx(n),
       end: (r) => this.showEnd(r),
     });
-    this.conv.newGame();
+    // en el primer cuadro y no acá: al volver a entrar, el reloj de la escena todavía marca la visita anterior
+    this.events.once('update', () => this.conv.newGame());
   }
 
   // --- eventos de la conversación ---------------------------------------
@@ -213,6 +228,7 @@ export class DeskScene extends Phaser.Scene {
     this.overlay = undefined;
     this.pantalla?.destroy();
     this.pantalla = undefined;
+    this.finStats = undefined;
     this.tramoT = 0;
     const c = CASOS_CLIENTE[i];
     this.tituloT.setText(`VENTANILLA ${i + 1}/${CASOS_CLIENTE.length} · ${c.titulo.toUpperCase()}`);
@@ -344,7 +360,11 @@ export class DeskScene extends Phaser.Scene {
       this.cameras.main.shake(110, 0.006);
       this.overlay?.destroy();
       this.overlay = undefined;
-      this.pantalla = new PantallaPuntaje(this, this.finStats, calcularPuntaje(this.finStats), () => this.conv.accion('sellar'));
+      this.pantalla = new PantallaPuntaje(this, this.finStats, calcularPuntaje(this.finStats), (salida) => {
+        sfx(salida === 'otra' ? 'sellar' : 'rechazar');
+        if (salida === 'otra') this.conv.newGame();
+        else this.scene.start('menu', {});
+      });
       return;
     }
     if (this.conv.bloqueado && (a === 'mate' || a === 'papelito')) return;
@@ -363,15 +383,45 @@ export class DeskScene extends Phaser.Scene {
     this.finAt = this.time.now;
     const { W, H } = this;
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.82);
-    const t1 = this.add.text(W / 2, H * 0.28, fin.titulo.toUpperCase(), { fontFamily: FONT_TITLE, fontSize: `${Math.round(Math.max(18, W * 0.032))}px`, color: fin.color, align: 'center', wordWrap: { width: W * 0.85 } }).setOrigin(0.5);
     const t2 = this.add.text(W / 2, H * 0.5, fin.texto, { fontFamily: FONT, fontSize: `${Math.round(Math.max(24, Math.min(36, W * 0.03)))}px`, color: COL.cream, align: 'center', wordWrap: { width: W * 0.75 }, lineSpacing: 8 }).setOrigin(0.5);
     fitText(t2, W * 0.78, H * 0.3, Math.max(24, Math.min(36, W * 0.03)), 16);
     const puntaje = calcularPuntaje(this.finStats);
     const stats = `Ventanillas: ${this.finStats.tramos}/${CASOS_CLIENTE.length}  ·  Relación con Gerardo: ${this.finStats.relacion}/100  ·  Puntaje: ${puntaje}`;
     const t3 = this.add.text(W / 2, H * 0.72, stats, { fontFamily: FONT, fontSize: '24px', color: COL.dim, wordWrap: { width: W * 0.9 }, align: 'center' }).setOrigin(0.5);
     const t4 = this.add.text(W / 2, H * 0.84, 'Golpeá hacia abajo (o tecla T / Espacio) para anotar tu puntaje', { fontFamily: FONT, fontSize: '24px', color: COL.amber }).setOrigin(0.5);
-    this.overlay = this.add.container(0, 0, [dim, t1, t2, t3, t4]).setDepth(20);
+    this.overlay = this.add.container(0, 0, [dim, t2, t3, t4, this.estampar(fin.titulo.toUpperCase(), fin.color, W / 2, H * 0.22)]).setDepth(20);
     phone.say(fin.titulo.toUpperCase(), 'Golpeá hacia abajo para anotar tu puntaje', r === 'bueno' || r === 'justo' ? 'ok' : 'warn');
+  }
+
+  /** El título del final cae como un sello sobre el expediente. */
+  private estampar(titulo: string, color: string, x: number, y: number): Phaser.GameObjects.Container {
+    const texto = this.add
+      .text(0, 0, titulo, { fontFamily: FONT_TITLE, color, align: 'center' })
+      .setOrigin(0.5);
+    fitWidth(texto, this.W * 0.72, Math.max(18, Math.min(this.W * 0.038, this.H * 0.07)), 12);
+    const w = texto.width + 52;
+    const h = texto.height + 34;
+    const tinta = Phaser.Display.Color.HexStringToColor(color).color;
+    const marco = this.add
+      .graphics()
+      .lineStyle(7, tinta)
+      .strokeRect(-w / 2, -h / 2, w, h)
+      .lineStyle(2, tinta)
+      .strokeRect(-w / 2 + 9, -h / 2 + 9, w - 18, h - 18);
+    const sello = this.add.container(x, y, [marco, texto]).setAngle(-5).setScale(2.6).setAlpha(0);
+    this.tweens.add({
+      targets: sello,
+      scale: 1,
+      alpha: 1,
+      delay: 500,
+      duration: 170,
+      ease: 'Cubic.easeIn',
+      onComplete: () => {
+        sfx('sellar');
+        this.cameras.main.shake(160, 0.01);
+      },
+    });
+    return sello;
   }
 
   // --- consejo del momento ---------------------------------------------
@@ -516,16 +566,7 @@ export class DeskScene extends Phaser.Scene {
   private drawFx() {
     const g = this.fx.clear();
     const { s, sx, sy } = this;
-    // aguja del reloj de pared
-    const cx = sx + 160 * s;
-    const cy = sy + 46 * s;
-    const min = this.conv.hora();
-    const am = ((min % 60) / 60) * Math.PI * 2;
-    const ah = (((min / 60) % 12) / 12) * Math.PI * 2;
-    g.lineStyle(Math.max(1, s * 0.7), 0x1b1a2e);
-    g.lineBetween(cx, cy, cx + Math.sin(ah) * 6 * s, cy - Math.cos(ah) * 6 * s);
-    g.lineStyle(Math.max(1, s * 0.5), 0xc2452d);
-    g.lineBetween(cx, cy, cx + Math.sin(am) * 9.5 * s, cy - Math.cos(am) * 9.5 * s);
+    dibujarAgujas(g, sx, sy, s, this.conv.hora());
 
     // anillo de "sirviendo"
     if (this.pour.progress > 0) {

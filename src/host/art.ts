@@ -318,6 +318,20 @@ function drawMate(c: Ctx) {
   R(c, '#eceff1', 11, 2, 1, 1);
 }
 
+// --- reloj -------------------------------------------------------------------
+
+/** Agujas del reloj de pared (la esfera está en el fondo). `min` son los minutos desde la medianoche. */
+export function dibujarAgujas(g: Phaser.GameObjects.Graphics, sx: number, sy: number, s: number, min: number) {
+  const cx = sx + 160 * s;
+  const cy = sy + 46 * s;
+  const am = ((min % 60) / 60) * Math.PI * 2;
+  const ah = (((min / 60) % 12) / 12) * Math.PI * 2;
+  g.lineStyle(Math.max(1, s * 0.7), 0x1b1a2e);
+  g.lineBetween(cx, cy, cx + Math.sin(ah) * 6 * s, cy - Math.cos(ah) * 6 * s);
+  g.lineStyle(Math.max(1, s * 0.5), 0xc2452d);
+  g.lineBetween(cx, cy, cx + Math.sin(am) * 9.5 * s, cy - Math.cos(am) * 9.5 * s);
+}
+
 // --- punto de entrada --------------------------------------------------------
 
 export function makeTextures(scene: Phaser.Scene) {
